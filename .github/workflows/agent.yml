@@ -65,6 +65,14 @@ on:
         description: Login of the agent app's bot user, e.g. acme-agent[bot].
         type: string
         default: ""
+      node_version_file:
+        description: Path to a Node version file (e.g. .nvmrc). Empty skips Node setup.
+        type: string
+        default: ""
+      python_version:
+        description: Python version to install (e.g. "3.12"). Empty skips Python setup.
+        type: string
+        default: ""
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
@@ -189,6 +197,122 @@ jobs:
             on #${{ github.event.issue.number }}. New proposals you may still open today:
             ${{ steps.cap.outputs.left }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60
+
+  # Builds the next approved item: a bug (B-<n>), a small proposal (S) or a full one (M/L).
+  implement:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+       github.event.pull_request.merged == true &&
+       contains(github.event.pull_request.labels.*.name, 'proposal')) ||
+      (github.event_name == 'issues' && github.event.action == 'labeled' &&
+       github.event.label.name == 'bug-approved') ||
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'implement')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: agent-implementer
+      cancel-in-progress: false
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - id: pick
+        name: Pick the next approved work (no Claude run when idle)
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          set +e; out=$(bash .agent-kit/scripts/next-work.sh); rc=$?; set -e
+          echo "next-work exit $rc: $out"
+          if [[ $rc -eq 0 ]]; then
+            lane=${out%% *}; ref=${out#* }
+            if [[ $lane == bug ]]; then
+              id="B-$ref"; size=S
+            else
+              id=$(basename "$ref" .md)
+              size=$(sed -n '2,/^---$/{s/^size:[[:space:]]*//p}' "$ref" | head -n1)
+            fi
+            { echo "lane=$lane"; echo "ref=$ref"; echo "id=$id"; echo "size=$size"; } >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.pick.outputs.lane != '' && inputs.node_version_file != ''
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+      - uses: actions/setup-python@v5
+        if: steps.pick.outputs.lane != '' && inputs.python_version != ''
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Install dependencies
+        if: steps.pick.outputs.lane != '' && inputs.setup != ''
+        run: ${{ inputs.setup }}
+      - name: Specify, plan, tasks, analyze (full lane)
+        if: steps.pick.outputs.lane == 'full'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GATES: ${{ inputs.gates }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: >-
+            Follow .agent-kit/prompts/implementer-spec.md exactly. The proposal is
+            ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}, size ${{ steps.pick.outputs.size }}).
+          claude_args: --model ${{ steps.pick.outputs.size == 'L' && fromJSON(inputs.models).spec_l || fromJSON(inputs.models).spec }} --max-turns 80
+      - id: ready
+        if: steps.pick.outputs.lane == 'full'
+        env:
+          ID: ${{ steps.pick.outputs.id }}
+        run: |
+          b=$(git branch --show-current)
+          if [[ "$b" == "agent/$ID" ]] && ! grep -qs '^status: blocked' "docs/agent/state/$ID.md"; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Implement and open the PR (full lane)
+        if: steps.pick.outputs.lane == 'full' && steps.ready.outputs.go == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GATES: ${{ inputs.gates }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: Follow .agent-kit/prompts/implementer-build.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150
+      - name: Implement a small proposal (small lane)
+        if: steps.pick.outputs.lane == 'small'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GATES: ${{ inputs.gates }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: Follow .agent-kit/prompts/implementer-small.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120
+      - name: Fix an approved bug (bug lane)
+        if: steps.pick.outputs.lane == 'bug'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GATES: ${{ inputs.gates }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: Follow .agent-kit/prompts/bug.md exactly. The bug is issue #${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120
 
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:

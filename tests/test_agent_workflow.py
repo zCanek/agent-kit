@@ -78,5 +78,35 @@ check("digest: only on manual dispatch job=digest",
       "workflow_dispatch" in str(jobs.get("digest", {}).get("if", ""))
       and "digest" in str(jobs.get("digest", {}).get("if", "")))
 
+# ---- implement (Task 4)
+im = jobs.get("implement", {})
+imd = dump.get("implement", "")
+check("job implement exists", "implement" in jobs)
+check("implement: single-flight", im.get("concurrency", {}).get("group") == "agent-implementer"
+      and im.get("concurrency", {}).get("cancel-in-progress") is False)
+check("implement: picks work with next-work.sh in a shell step",
+      any("next-work.sh" in str(s.get("run", "")) for s in steps.get("implement", [])))
+claude = [s for s in steps.get("implement", []) if str(s.get("uses", "")).startswith("anthropics/claude-code-action")]
+prompts = {re.search(r"prompts/([\w-]+)\.md", s["with"]["prompt"]).group(1): s for s in claude}
+check("implement: four claude steps (spec, build, small, bug)",
+      set(prompts) == {"implementer-spec", "implementer-build", "implementer-small", "bug"})
+if set(prompts) == {"implementer-spec", "implementer-build", "implementer-small", "bug"}:
+    sp, bu, sm, bg = (prompts[k] for k in ("implementer-spec", "implementer-build", "implementer-small", "bug"))
+    check("full lane: spec step only for lane full", "lane == 'full'" in sp["if"])
+    check("full lane: spec model is spec or spec_l by size",
+          "spec_l" in sp["with"]["claude_args"] and ".spec" in sp["with"]["claude_args"])
+    check("full lane: build only if not blocked", "lane == 'full'" in bu["if"] and "ready" in bu["if"])
+    check("small lane step", "lane == 'small'" in sm["if"])
+    check("bug lane step", "lane == 'bug'" in bg["if"])
+    for k, st in prompts.items():
+        if k != "implementer-spec":
+            check(f"{k}: uses the build model", "fromJSON(inputs.models).build" in st["with"]["claude_args"])
+        check(f"{k}: gets GATES", "GATES" in st.get("env", {}))
+setup = [s for s in steps.get("implement", []) if "inputs.setup" in str(s.get("run", ""))]
+check("implement: setup runs only when there is work", len(setup) == 1 and "steps.pick.outputs.lane" in str(setup[0].get("if", "")))
+on_text = str(im.get("if", ""))
+for trig in ("'proposal'", "bug-approved", "schedule", "workflow_dispatch"):
+    check(f"implement: triggered by {trig}", trig in on_text)
+
 if failures:
     sys.exit(f"{len(failures)} failed")
