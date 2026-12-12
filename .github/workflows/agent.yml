@@ -1,0 +1,222 @@
+name: agent
+
+# Reusable agent workflow. A repo calls it from its own .github/workflows/agent.yml, pinned by
+# commit SHA, passing the same SHA as kit_sha so prompts and scripts come from the same version.
+# Claude runs on the caller's subscription token (CLAUDE_CODE_OAUTH_TOKEN); every GitHub write
+# uses the caller's agent GitHub App, which must not have Actions, Workflows or Administration.
+
+on:
+  workflow_call:
+    inputs:
+      kit_sha:
+        description: Commit SHA of zCanek/agent-kit; must equal the SHA in the caller's `uses:`.
+        type: string
+        required: true
+      approver:
+        description: GitHub login whose `/aprobar` approves proposals and bugs.
+        type: string
+        required: true
+      contributors:
+        description: JSON array of logins that may correct proposals and request ideas or bugs.
+        type: string
+        default: "[]"
+      setup:
+        description: Shell command that installs dependencies before any agent run.
+        type: string
+        default: ""
+      gates:
+        description: Quality gates, one shell command per line. The agent runs all of them.
+        type: string
+        required: true
+      required_checks:
+        description: PR check names that must exist and pass before an agent PR merges, one per line.
+        type: string
+        default: ""
+      security_paths:
+        description: Globs (one per line) that trigger the security reviewer.
+        type: string
+        default: ""
+      ui_paths:
+        description: Globs (one per line) that trigger the UI reviewer on staging.
+        type: string
+        default: ""
+      models:
+        description: JSON with model ids per role (spec, spec_l, build, review, digest).
+        type: string
+        default: '{"spec":"claude-opus-5-5","spec_l":"claude-opus-5-5","build":"claude-sonnet-5-5","review":"claude-sonnet-5-5","digest":"claude-haiku-5-5"}'
+      staging_url:
+        description: Staging base URL for the UI reviewer. Empty disables it.
+        type: string
+        default: ""
+      audit_tools:
+        description: Non-AI audit commands, one per line, run before the weekly auditor.
+        type: string
+        default: ""
+      audit_enabled:
+        type: string
+        default: "false"
+      security_review_enabled:
+        type: string
+        default: "true"
+      ui_review_enabled:
+        type: string
+        default: "false"
+      agent_bot:
+        description: Login of the agent app's bot user, e.g. acme-agent[bot].
+        type: string
+        default: ""
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      AGENT_APP_ID:
+        required: true
+      AGENT_APP_PRIVATE_KEY:
+        required: true
+      STAGING_BASIC_AUTH:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  TZ: America/Mexico_City
+
+jobs:
+  # `/aprobar` from the approver: merges a proposal PR (which starts the implementer) or
+  # labels a bug issue bug-approved (which also starts it).
+  approve:
+    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/aprobar')
+    runs-on: ubuntu-latest
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - id: auth
+        env:
+          APPROVER: ${{ inputs.approver }}
+          CONTRIBUTORS: ${{ inputs.contributors }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS")" >> "$GITHUB_OUTPUT"
+      - name: Merge the approved proposal (this merge starts the implementer)
+        if: steps.auth.outputs.decision == 'approve' && github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh pr merge "$N" --squash --repo "$GITHUB_REPOSITORY"
+      - name: Approve the bug (this label starts the implementer)
+        if: steps.auth.outputs.decision == 'approve' && !github.event.issue.pull_request
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh issue edit "$N" --add-label bug-approved --repo "$GITHUB_REPOSITORY"
+
+  # An `idea` issue becomes a proposal PR; a comment on a proposal PR revises it.
+  propose:
+    if: >-
+      (github.event_name == 'issues' && github.event.action == 'labeled' &&
+       (github.event.label.name == 'idea' || github.event.label.name == 'bug')) ||
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+       !startsWith(github.event.comment.body, '/aprobar') &&
+       contains(github.event.issue.labels.*.name, 'proposal'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: agent-proposal-writer
+      cancel-in-progress: false
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - id: auth
+        env:
+          APPROVER: ${{ inputs.approver }}
+          CONTRIBUTORS: ${{ inputs.contributors }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS")" >> "$GITHUB_OUTPUT"
+      # Only an explicit request (a label) from a person gets an answer; comments are ignored
+      # silently, and bots are never answered, so the agent cannot loop on its own comments.
+      - name: Refuse a request from someone not allowed
+        if: >-
+          steps.auth.outputs.decision == 'ignore' && github.event_name == 'issues' &&
+          github.event.sender.type != 'Bot'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh issue comment "$N" --repo "$GITHUB_REPOSITORY" --body "Solo el aprobador o los colaboradores configurados pueden pedir trabajo al agente en este repo."
+      - name: Check out the proposal PR branch
+        if: steps.auth.outputs.decision == 'correct'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh pr checkout "$N"
+      - id: cap
+        if: steps.auth.outputs.decision == 'correct' || (steps.auth.outputs.decision == 'request' && github.event.label.name == 'idea')
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: echo "left=$(bash .agent-kit/scripts/proposal-cap.sh)" >> "$GITHUB_OUTPUT"
+      - name: Write or revise the proposal
+        if: steps.cap.outputs.left != ''
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: >-
+            Follow .agent-kit/prompts/proposal-writer.md exactly for ${{ github.event_name }}
+            on #${{ github.event.issue.number }}. New proposals you may still open today:
+            ${{ steps.cap.outputs.left }}.
+          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60
+
+  # Fallback daily summary as an issue, for when Duet cannot read GitHub.
+  digest:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'digest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Daily digest
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: Follow .agent-kit/prompts/digest.md exactly.
+          claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20

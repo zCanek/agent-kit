@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Decides what a GitHub event may ask of the agent. Prints one word:
+#   approve  `/aprobar` at the start of a comment, by the approver, typed by a person
+#            (no performed_via_github_app), on an issue or PR labeled proposal or bug
+#   correct  any other comment on a PR labeled proposal, by the approver or a contributor
+#   request  an issue labeled idea or bug, by the approver or a contributor
+#   ignore   anything else
+# Usage: authorize.sh <event-name> <event-json-path> <approver-login> <contributors-json-array>
+set -euo pipefail
+[[ $# -eq 4 ]] || { echo "usage: authorize.sh <event-name> <event-json> <approver> <contributors-json>" >&2; exit 1; }
+event=$1 json=$2 approver=$3 contributors=$4
+
+jq -r --arg ev "$event" --arg approver "$approver" --argjson contrib "$contributors" '
+  def allowed($who): $who == $approver or ($contrib | index($who)) != null;
+  def labels: [.issue.labels[]?.name];
+  if $ev == "issue_comment" then
+    .comment.user.login as $who
+    | if (.comment.body | startswith("/aprobar")) then
+        if $who == $approver and .comment.performed_via_github_app == null
+           and (labels | index("proposal") != null or index("bug") != null)
+        then "approve" else "ignore" end
+      elif (.issue.pull_request != null) and (labels | index("proposal") != null) and allowed($who)
+      then "correct" else "ignore" end
+  elif $ev == "issues" and .action == "labeled"
+       and (.label.name == "idea" or .label.name == "bug") and allowed(.sender.login)
+  then "request"
+  else "ignore" end
+' "$json"
