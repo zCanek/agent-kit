@@ -3,7 +3,8 @@
 # agent workflow: waiting on it would mean waiting on ourselves).
 # Usage: wait-checks.sh <pr> --exclude-workflow <name> [--require <check-name>]...
 # Env: INTERVAL (seconds between polls, default 30), TIMEOUT (seconds, default 2400).
-# Exit: 0 every other check passed or was skipped and every required check is present
+# Exit: 0 at least one other check exists, every other check passed or was skipped, and every
+#       required check is present (no checks, or a gh error, never counts as passed)
 #       1 a check failed or was cancelled
 #       2 timeout: something still pending, or a required check never appeared
 #       64 bad usage
@@ -32,6 +33,7 @@ while true; do
     | if any($rest[]; .bucket == "fail" or .bucket == "cancel") then "fail"
       elif any($rest[]; .bucket == "pending") then "wait"
       elif ($req - ($rest | map(.name))) | length > 0 then "wait"
+      elif ($rest | length) == 0 then "wait"
       else "pass" end' <<<"$json")
   case "$verdict" in
     pass) echo "checks passed"; exit 0 ;;

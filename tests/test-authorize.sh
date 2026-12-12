@@ -52,4 +52,8 @@ out=$(run issues "$T/14"); check "other label -> ignore" 0 $? ignore "$out"
 
 out=$(run pull_request "$T/1"); check "other event -> ignore" 0 $? ignore "$out"
 out=$(bash "$SCRIPT" issue_comment "$T/6" "$APPROVER" '[]'); check "empty contributors: contributor comment -> ignore" 0 $? ignore "$out"
+comment "$T/15" the-approver "/aprobar" '["bug"]' true
+out=$(run issue_comment "$T/15"); check "/aprobar on a PR labeled bug -> ignore" 0 $? ignore "$out"
+comment "$T/16" the-approver "/aprobar" '["proposal"]' false
+out=$(run issue_comment "$T/16"); check "/aprobar on an issue labeled proposal -> ignore" 0 $? ignore "$out"
 finish

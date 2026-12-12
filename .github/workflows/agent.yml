@@ -125,7 +125,15 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           N: ${{ github.event.issue.number }}
-        run: gh pr merge "$N" --squash --repo "$GITHUB_REPOSITORY"
+          APPROVED_AT: ${{ github.event.comment.created_at }}
+        run: |
+          # Merge exactly what was approved: only proposal files, nothing pushed after /aprobar.
+          if sha=$(bash .agent-kit/scripts/proposal-guard.sh "$N" "$APPROVED_AT"); then
+            gh pr merge "$N" --squash --match-head-commit "$sha" --repo "$GITHUB_REPOSITORY"
+          else
+            gh pr comment "$N" --repo "$GITHUB_REPOSITORY" --body "No se fusionó: el PR cambia archivos fuera de las propuestas o cambió después del /aprobar. Revísalo y vuelve a comentar /aprobar."
+            exit 1
+          fi
       - name: Approve the bug (this label starts the implementer)
         if: steps.auth.outputs.decision == 'approve' && !github.event.issue.pull_request
         env:
@@ -144,7 +152,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: agent-proposal-writer
+      group: agent-proposal-writer-${{ github.event.issue.number }}
       cancel-in-progress: false
     steps:
       - id: app
@@ -196,11 +204,12 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Follow .agent-kit/prompts/proposal-writer.md exactly for ${{ github.event_name }}
             on #${{ github.event.issue.number }}. New proposals you may still open today:
             ${{ steps.cap.outputs.left }}.
-          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60
+          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
 
   # Builds the next approved item: a bug (B-<n>), a small proposal (S) or a full one (M/L).
   implement:
@@ -208,8 +217,11 @@ jobs:
       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
        github.event.pull_request.merged == true &&
        contains(github.event.pull_request.labels.*.name, 'proposal')) ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+       github.event.pull_request.merged == true &&
+       startsWith(github.event.pull_request.head.ref, 'agent/')) ||
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
-       github.event.label.name == 'bug-approved') ||
+       github.event.label.name == 'bug-approved' && github.event.sender.login == inputs.agent_bot) ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'implement')
     runs-on: ubuntu-latest
@@ -238,6 +250,7 @@ jobs:
         name: Pick the next approved work (no Claude run when idle)
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          AGENT_BOT: ${{ inputs.agent_bot }}
         run: |
           set +e; out=$(bash .agent-kit/scripts/next-work.sh); rc=$?; set -e
           echo "next-work exit $rc: $out"
@@ -271,10 +284,11 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Follow .agent-kit/prompts/implementer-spec.md exactly. The proposal is
             ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}, size ${{ steps.pick.outputs.size }}).
-          claude_args: --model ${{ steps.pick.outputs.size == 'L' && fromJSON(inputs.models).spec_l || fromJSON(inputs.models).spec }} --max-turns 80
+          claude_args: --model ${{ steps.pick.outputs.size == 'L' && fromJSON(inputs.models).spec_l || fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - id: ready
         if: steps.pick.outputs.lane == 'full'
         env:
@@ -293,8 +307,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/implementer-build.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
-          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Implement a small proposal (small lane)
         if: steps.pick.outputs.lane == 'small'
         uses: anthropics/claude-code-action@v1
@@ -304,8 +319,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/implementer-small.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
-          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Fix an approved bug (bug lane)
         if: steps.pick.outputs.lane == 'bug'
         uses: anthropics/claude-code-action@v1
@@ -315,8 +331,26 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/bug.md exactly. The bug is issue #${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
-          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120
+          claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
+      - name: Label the agent PR (one change at a time does not depend on the model)
+        if: always() && steps.pick.outputs.lane != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ID: ${{ steps.pick.outputs.id }}
+        run: |
+          pr=$(gh pr list --head "agent/$ID" --state open --json number -q '.[0].number')
+          if [[ -n "$pr" ]]; then gh pr edit "$pr" --add-label agent-implementation; fi
+      - name: Report a crash (timeout, turn limit, API error)
+        if: failure() && steps.pick.outputs.lane != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          ID: ${{ steps.pick.outputs.id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --label needs-attention --title "El agente falló en $ID" \
+            --body "La ejecución del implementador falló antes de terminar: $RUN_URL. Si existe la rama agent/$ID, bórrala para reintentar."
 
   # Reviews agent/* PRs (and merges them when every review passed and CI is green) and
   # claude/* PRs (review only: a person merges those).
@@ -368,7 +402,7 @@ jobs:
           prompt: >-
             Follow .agent-kit/prompts/reviewer.md exactly for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/review-verdict.json.
-          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Security review
         if: inputs.security_review_enabled == 'true' && steps.paths.outputs.security == 'true'
         uses: anthropics/claude-code-action@v1
@@ -381,9 +415,12 @@ jobs:
           prompt: >-
             Follow .agent-kit/prompts/reviewer-security.md exactly for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/security-verdict.json.
-          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Merge if every review passed and CI is green
-        if: startsWith(github.event.pull_request.head.ref, 'agent/')
+        if: >-
+          !cancelled() && startsWith(github.event.pull_request.head.ref, 'agent/') &&
+          github.event.pull_request.user.login == inputs.agent_bot &&
+          github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           PR: ${{ github.event.pull_request.number }}
@@ -464,10 +501,11 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Follow .agent-kit/prompts/reviewer-ui.md exactly for commit
             ${{ github.event.workflow_run.head_sha }} (deployed to staging).
-          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
 
   # Weekly: non-AI audit tools first, then the radar, then at most the day's proposal cap.
   audit:
@@ -478,7 +516,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     concurrency:
-      group: agent-proposal-writer
+      group: agent-audit
       cancel-in-progress: false
     steps:
       - id: app
@@ -535,11 +573,12 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Follow .agent-kit/prompts/auditor.md exactly. Tool results are in
             ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
             New proposals you may still open today: ${{ steps.cap.outputs.left }}.
-          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80
+          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
 
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:
@@ -581,5 +620,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/digest.md exactly. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
-          claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20
+          claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}

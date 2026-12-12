@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## v1.0.1 — 2026-12-12
+Fixes from the first full review. Bump `uses:` and `kit_sha` together.
+- A bug counts as approved only when the agent app added `bug-approved` (after the approver's
+  `/aprobar`); a label added by anyone else no longer starts the bug lane.
+- `/aprobar` approves only a PR labeled `proposal` or an issue labeled `bug`; the proposal is
+  merged with `--match-head-commit` and only if it changes nothing outside `docs/proposals/`
+  and nothing was pushed after the approval (`scripts/proposal-guard.sh`).
+- The review job merges only PRs opened by the agent app from this repo, and still labels
+  `needs-attention` when a review step crashes.
+- One change at a time no longer depends on the model: any open `agent/*` PR blocks the queue,
+  and the implementer labels its PR itself. A merged agent PR starts the next item; a crashed
+  run opens a `needs-attention` issue.
+- Proposal writing is queued per issue, so a burst of ideas or corrections is not dropped;
+  the audit has its own queue.
+- `wait-checks.sh` fails closed: no checks, or a `gh` error, never counts as passed.
+- `release-sign.sh` shows the commits and sensitive files that change and asks to type
+  `firmar` (`--yes` skips it).
+- Every Claude step declares its tools and may write to `$RUNNER_TEMP`; all accept events
+  started by the agent app (`allowed_bots`).
+
 ## v1.0.0 — 2026-12-12
 First release.
 - Reusable workflow `.github/workflows/agent.yml` (`workflow_call`) with jobs `approve`,

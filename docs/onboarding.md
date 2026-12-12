@@ -37,7 +37,7 @@ on the same machine use its own config directory, e.g.
   `<your email> <contents of id_ed25519_release.pub>`, owned by root, mode 644.
 - The server's deploy script runs the kit's `verify-release.sh` before deploying, and the
   forced-command key passes it only the tag name.
-- Release: `RELEASE_SIGNING_KEY=~/.ssh/id_ed25519_release.pub bash scripts/release-sign.sh <repo>`
+- Release: `RELEASE_SIGNING_KEY=~/.ssh/id_ed25519_release bash scripts/release-sign.sh <repo>`
   from a kit checkout. Rollback: the same with an older commit of `main`.
 
 ## 6. Renovate

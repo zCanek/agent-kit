@@ -7,9 +7,12 @@ a person decides what gets built and what reaches production.
 ## Two human approvals per change
 1. **What to build.** The approver comments `/aprobar` on a proposal PR (`proposal` label) or
    on a bug issue (`bug` label). Only the approver's own comment counts: a comment written by
-   an app or integration (Duet, a bot) is ignored, and so is anyone else's.
+   an app or integration (Duet, a bot) is ignored, and so is anyone else's. The agent then
+   merges the proposal exactly as approved (only proposal files, nothing pushed after the
+   `/aprobar`) or adds `bug-approved` to the bug; a `bug-approved` label added by anyone else
+   does not count.
 2. **Production.** The approver runs `release-sign.sh` from the kit on their own machine. It
-   pushes a tag `prod-YYYYMMDD-HHMM` signed with their SSH key; the server verifies the
+   shows what changes, asks to type `firmar`, and pushes a tag `prod-YYYYMMDD-HHMM` signed with their SSH key; the server verifies the
    signature before deploying. Rollback: sign a new tag on an older commit of `main`.
 
 Everything between them is autonomous: building, quality gates, review, squash-merge to

@@ -72,7 +72,8 @@ check("approve: labels an approved bug bug-approved", "--add-label bug-approved"
 check("approve: acts only on decision approve", "decision == 'approve'" in ap)
 pr = dump.get("propose", "")
 check("propose: uses proposal-cap.sh", "proposal-cap.sh" in pr)
-check("propose: single-flight", jobs.get("propose", {}).get("concurrency", {}).get("group") == "agent-proposal-writer")
+check("propose: one queue per issue, so a burst is not dropped (review I5)",
+      jobs.get("propose", {}).get("concurrency", {}).get("group") == "agent-proposal-writer-${{ github.event.issue.number }}")
 check("propose: never answers bots", "sender.type" in pr)
 check("digest: only on manual dispatch job=digest",
       "workflow_dispatch" in str(jobs.get("digest", {}).get("if", ""))
@@ -166,7 +167,7 @@ check("audit: proposal cap", "proposal-cap.sh" in aud)
 acl = [st for st in aus if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
 check("audit: auditor with the spec model", len(acl) == 1 and "auditor.md" in acl[0]["with"]["prompt"]
       and "fromJSON(inputs.models).spec" in acl[0]["with"]["claude_args"])
-check("audit: single-flight with the proposal writer", au.get("concurrency", {}).get("group") == "agent-proposal-writer")
+check("audit: its own single-flight group (review I5)", au.get("concurrency", {}).get("group") == "agent-audit")
 
 # ---- digest usage report (Task 8 fix: the app token has no Actions permission)
 dg = jobs.get("digest", {})
@@ -174,6 +175,33 @@ usage = [st for st in steps.get("digest", []) if "usage-report.sh" in str(st.get
 check("digest: usage report in a shell step with github.token",
       len(usage) == 1 and usage[0].get("env", {}).get("GH_TOKEN") == "${{ github.token }}")
 check("digest: job may read Actions runs", dg.get("permissions", {}).get("actions") == "read")
+
+# ---- final review fixes
+allc = [(n, st) for n in jobs for st in steps[n] if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
+for n, st in allc:
+    w = st.get("with", {})
+    check(f"{n}/{st.get('name', '?')}: allowed_bots is the agent bot (I8)", w.get("allowed_bots") == "${{ inputs.agent_bot }}")
+    check(f"{n}/{st.get('name', '?')}: explicit tool policy and RUNNER_TEMP (I8)",
+          "--allowedTools" in w.get("claude_args", "") and "--add-dir ${{ runner.temp }}" in w.get("claude_args", ""))
+imif = str(jobs["implement"].get("if", ""))
+check("implement: bug-approved event counts only from the agent bot (C1)",
+      "github.event.label.name == 'bug-approved' && github.event.sender.login == inputs.agent_bot" in imif.replace("\n", " ").replace("  ", " ")
+      or ("bug-approved" in imif and "github.event.sender.login == inputs.agent_bot" in imif))
+pick = next(st for st in steps["implement"] if st.get("id") == "pick")
+check("implement: next-work gets AGENT_BOT (C1)", pick.get("env", {}).get("AGENT_BOT") == "${{ inputs.agent_bot }}")
+check("implement: a merged agent/* PR starts the next item (I6)", "startsWith(github.event.pull_request.head.ref, 'agent/')" in imif)
+lab = [st for st in steps["implement"] if "--add-label agent-implementation" in str(st.get("run", ""))]
+check("implement: labels its PR agent-implementation deterministically (I4)", len(lab) == 1 and "always()" in str(lab[0].get("if", "")))
+fl = [st for st in steps["implement"] if "failure()" in str(st.get("if", "")) and "needs-attention" in str(st.get("run", ""))]
+check("implement: a crash opens a needs-attention issue (I6)", len(fl) == 1)
+mg = next(st for st in steps["review"] if "gh pr merge" in str(st.get("run", "")))
+mif = str(mg.get("if", ""))
+check("review: merges only PRs the agent bot opened from this repo (I2)",
+      "github.event.pull_request.user.login == inputs.agent_bot" in mif and "github.event.pull_request.head.repo.full_name == github.repository" in mif)
+check("review: merge step runs even if a review step failed (I6)", "!cancelled()" in mif)
+apm = next(st for st in steps["approve"] if "gh pr merge" in str(st.get("run", "")))
+check("approve: proposal guard and --match-head-commit (I3)",
+      "proposal-guard.sh" in apm["run"] and "--match-head-commit" in apm["run"] and "comment.created_at" in str(apm.get("env", {})))
 
 if failures:
     sys.exit(f"{len(failures)} failed")

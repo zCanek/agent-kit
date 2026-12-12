@@ -62,10 +62,15 @@ git -C "$R" push -q origin "refs/tags/prod-20250101-1000:refs/tags/prod-20250101
 verify prod-20250101-1300 >/dev/null; check "signed tag pushed under another name -> 5" 5 $?
 
 # release-sign
-RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C3" --no-push >/dev/null 2>&1
+RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C3" --no-push --yes >/dev/null 2>&1
 check "release-sign refuses a commit off main" 1 $?
 if git -C "$R" tag --points-at "$C3" | grep -qv prod-20250101-1203; then check "no tag created for it" 0 1; else check "no tag created for it" 0 0; fi
-name=$(RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C2" --no-push 2>/dev/null); rc=$?
+before=$(git -C "$R" tag --list 'prod-*' | wc -l)
+err=$(echo no | RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C2" --no-push 2>&1 >/dev/null); rc=$?
+check "release-sign without the typed confirmation -> 1" 1 $rc
+check "no tag created without confirmation" 0 0 "$before" "$(git -C "$R" tag --list 'prod-*' | wc -l)"
+if [[ "$err" == *"Cambios desde"* ]]; then check "shows what changes before asking" 0 0; else check "shows what changes before asking: '$err'" 0 1; fi
+name=$(echo firmar | RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C2" --no-push 2>/dev/null); rc=$?
 check "release-sign signs main and prints the tag" 0 $rc
 if [[ "$name" =~ ^prod-[0-9]{8}-[0-9]{4}$ ]]; then check "tag name format" 0 0; else check "tag name format: '$name'" 0 1; fi
 git -C "$R" push -q origin "refs/tags/$name"

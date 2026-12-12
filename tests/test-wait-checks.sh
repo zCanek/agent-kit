@@ -42,5 +42,11 @@ run --require "ci / web"; check "skipping counts as pass -> 0" 0 $?
 SEQ=$(mktemp -d); echo "no checks reported on the 'x' branch" > "$SEQ/1.json"; export SEQ
 TIMEOUT=0 run --require "ci / web"; check "no checks at all with a required one -> 2" 2 $?
 
+seq "[$(c 'agent / review' agent pending)]"
+TIMEOUT=0 run; check "only our own checks, nothing required -> 2 (fail closed)" 2 $?
+
+SEQ=$(mktemp -d); echo "HTTP 502: Bad Gateway" > "$SEQ/1.json"; export SEQ
+TIMEOUT=0 run; check "gh error, nothing required -> 2, never pass" 2 $?
+
 PATH="$BIN:$PATH" bash "$SCRIPT" >/dev/null 2>&1; check "missing arguments -> 64" 64 $?
 finish

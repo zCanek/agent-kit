@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decides what a GitHub event may ask of the agent. Prints one word:
 #   approve  `/aprobar` at the start of a comment, by the approver, typed by a person
-#            (no performed_via_github_app), on an issue or PR labeled proposal or bug
+#            (no performed_via_github_app), on a PR labeled proposal or an issue labeled bug
 #   correct  any other comment on a PR labeled proposal, by the approver or a contributor
 #   request  an issue labeled idea or bug, by the approver or a contributor
 #   ignore   anything else
@@ -17,7 +17,8 @@ jq -r --arg ev "$event" --arg approver "$approver" --argjson contrib "$contribut
     .comment.user.login as $who
     | if (.comment.body | startswith("/aprobar")) then
         if $who == $approver and .comment.performed_via_github_app == null
-           and (labels | index("proposal") != null or index("bug") != null)
+           and (if .issue.pull_request != null then (labels | index("proposal") != null)
+                else (labels | index("bug") != null) end)
         then "approve" else "ignore" end
       elif (.issue.pull_request != null) and (labels | index("proposal") != null) and allowed($who)
       then "correct" else "ignore" end
