@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # fake programs and embedded python are single-quoted on purpose
 # Tests for scripts/next-work.sh: the queue with bug, small and full lanes.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; SCRIPT="$HERE/../scripts/next-work.sh"
@@ -41,13 +42,13 @@ rm -f "$ST/B-9.md"
 
 FAKE_OPEN_PR=1 FAKE_BUGS="9" run >/dev/null; check "open implementation PR -> exit 2 even with bugs" 2 $?
 
-P=$(mktemp -d); mkp "$P" P-20261211-01 done S; mkp "$P" P-20261211-02 blocked S
+P=$(mktemp -d); mkp "$P" P-20261211-01 "done" S; mkp "$P" P-20261211-02 blocked S
 run >/dev/null; check "nothing to do -> exit 3" 3 $?
 
 P=$(mktemp -d); echo "# no front matter" > "$P/P-20261210-01.md"; mkp "$P" P-20261212-01 proposed S
 err=$(PATH="$BIN:$PATH" PROPOSALS_DIR="$P" STATE_DIR="$ST" bash "$SCRIPT" 2>&1 >/dev/null)
 out=$(run); check "proposal without front matter skipped" 0 $? "small $P/P-20261212-01.md" "$out"
-[[ "$err" == *P-20261210-01.md* ]] && check "skipped file named on stderr" 0 0 || check "skipped file named on stderr" 0 1
+if [[ "$err" == *P-20261210-01.md* ]]; then check "skipped file named on stderr" 0 0; else check "skipped file named on stderr" 0 1; fi
 
 P=$(mktemp -d); mkp "$P" P-20261211-01 proposed S; mkp "$P" P-20261212-01 proposed M
 printf 'status: done\n' > "$ST/P-20261211-01.md"

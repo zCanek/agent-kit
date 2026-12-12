@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every kit test: JSON manifests, tests/test-*.sh (bash) and tests/test_*.py (python3 -I).
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 failed=0; ran=0
 
 for f in .claude-plugin/marketplace.json plugins/agent-kit/.claude-plugin/plugin.json; do

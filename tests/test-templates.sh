@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # fake programs and embedded python are single-quoted on purpose
 # Tests for plugins/agent-kit/templates and the instalar skill.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$HERE/.."
@@ -18,7 +19,7 @@ out=$(py 'import json,sys; ls=json.load(open(sys.argv[1])); print(all(set(l)=={"
 check "every label has a 6-hex color and a description" 0 0 True "$out"
 
 missing=""
-for p in $(cat "$TPL"/* | grep -o '{{[A-Z_]*}}' | sort -u); do grep -qF "$p" "$SKILL" 2>/dev/null || missing+=" $p"; done
+while IFS= read -r p; do grep -qF "$p" "$SKILL" 2>/dev/null || missing+=" $p"; done < <(cat "$TPL"/* | grep -o '{{[A-Z_]*}}' | sort -u)
 check "every template placeholder is explained in SKILL.md" 0 0 "" "$missing"
 out=$(sed -n '2,/^---$/p' "$SKILL" | grep -cE '^(name: instalar|description: .{40,})$')
 check "SKILL.md front matter: name instalar and a description" 0 0 2 "$out"

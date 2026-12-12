@@ -64,10 +64,10 @@ verify prod-20250101-1300 >/dev/null; check "signed tag pushed under another nam
 # release-sign
 RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C3" --no-push >/dev/null 2>&1
 check "release-sign refuses a commit off main" 1 $?
-[[ -z "$(git -C "$R" tag --points-at "$C3" | grep -v prod-20250101-1203)" ]] && check "no tag created for it" 0 0 || check "no tag created for it" 0 1
+if git -C "$R" tag --points-at "$C3" | grep -qv prod-20250101-1203; then check "no tag created for it" 0 1; else check "no tag created for it" 0 0; fi
 name=$(RELEASE_SIGNING_KEY="$T/keyA" bash "$SIGN" "$R" "$C2" --no-push 2>/dev/null); rc=$?
 check "release-sign signs main and prints the tag" 0 $rc
-[[ "$name" =~ ^prod-[0-9]{8}-[0-9]{4}$ ]] && check "tag name format" 0 0 || check "tag name format: '$name'" 0 1
+if [[ "$name" =~ ^prod-[0-9]{8}-[0-9]{4}$ ]]; then check "tag name format" 0 0; else check "tag name format: '$name'" 0 1; fi
 git -C "$R" push -q origin "refs/tags/$name"
 out=$(verify "$name"); check "the tag release-sign made verifies" 0 $? "VERIFIED $C2" "$out"
 finish

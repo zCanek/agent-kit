@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # fake programs and embedded python are single-quoted on purpose
 # Tests for scripts/wait-checks.sh: wait for PR checks without waiting on our own workflow.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; SCRIPT="$HERE/../scripts/wait-checks.sh"
