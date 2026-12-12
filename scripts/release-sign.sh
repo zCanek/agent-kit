@@ -31,7 +31,7 @@ last=$(g tag --list 'prod-*' --sort=-refname | head -n1)
     g log --oneline "$sha..$last" | sed 's/^/  - (se retira) /'
     read -ra paths <<<"${SENSITIVE_PATHS:-.github infra scripts supabase compose.yaml}"
     sens=$(g diff --name-only "$last" "$sha" -- "${paths[@]}")
-    [[ -z "$sens" ]] || { echo "Archivos sensibles que cambian:"; sed 's/^/  /' <<<"$sens"; }
+    [[ -z "$sens" ]] || { echo "Archivos sensibles que cambian:"; while IFS= read -r f; do echo "  $f"; done <<<"$sens"; }
   else
     echo "Cambios desde el inicio: primer release."
   fi
