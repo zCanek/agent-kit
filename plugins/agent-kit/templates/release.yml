@@ -1,0 +1,52 @@
+name: release
+
+# Production deploy from a signed tag. The approver runs the kit's scripts/release-sign.sh on
+# their own machine, which pushes a tag prod-YYYYMMDD-HHMM signed with their SSH key. This job
+# only forwards the tag name to the server's forced-command key; the server verifies the
+# signature against its own allowed_signers file before deploying, so pushing a tag, editing
+# this file or running it by hand cannot deploy anything unsigned.
+
+on:
+  push:
+    tags: ["prod-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false
+
+jobs:
+  production:
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: List what changes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          prev=$(git tag --list 'prod-*' --sort=-refname | grep -A1 -x "$TAG" | sed -n 2p)
+          base=${prev:-$(git rev-list --max-parents=0 HEAD | tail -1)}
+          {
+            echo "## Release $TAG"
+            echo "Changes since \`$base\`:"; echo '```'; git log --oneline "$base..$TAG"; echo '```'
+            sens=$(git diff --name-only "$base" "$TAG" -- {{SENSITIVE_PATHS}})
+            if [[ -n "$sens" ]]; then echo "### Sensitive files changed"; echo '```'; echo "$sens"; echo '```'; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy (the server verifies the tag signature)
+        env:
+          SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          out=$(ssh -i ~/.ssh/deploy -o StrictHostKeyChecking=yes "{{DEPLOY_USER}}@$VPS_HOST" "$TAG")
+          echo "$out"
+          grep -q "^PROD_OK $TAG " <<<"$out"

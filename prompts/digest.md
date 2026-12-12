@@ -9,9 +9,9 @@ one phone screen:
   tag (`git log --oneline <tag>..origin/main`), or all of them if there is no tag.
 - Open PRs labeled `proposal`, at most 6, ranked by impact vs cost.
 
-On Mondays add a "Uso de la semana" section: run `bash .agent-kit/scripts/usage-report.sh
-<date 7 days ago>` if that script exists and paste its table, then one line with proposals
-approved vs rejected and releases (`prod-*` tags) in the last 7 days. End with:
-"Revisa el uso real de la cuenta de Claude en Settings > Usage."
+On Mondays add a "Uso de la semana" section: paste the table from the usage file named in your
+instructions (if it exists), then one line with proposals approved vs rejected and releases
+(`prod-*` tags) in the last 7 days. End with: "Revisa el uso real de la cuenta de Claude en
+Settings > Usage."
 
 Never merge, approve, push or tag anything.

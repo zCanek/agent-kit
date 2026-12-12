@@ -1,0 +1,23 @@
+{
+  "$comment": "Merge into renovate.json. Bumps of the agent kit come as one PR (uses: and kit_sha together), only after approval in the dependency dashboard; the approver merges it after reading the kit's CHANGELOG.md.",
+  "dependencyDashboardApproval": true,
+  "packageRules": [
+    {
+      "matchDepNames": ["zCanek/agent-kit"],
+      "pinDigests": true,
+      "groupName": "agent kit",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "fileMatch": ["^\\.github/workflows/agent\\.yml$"],
+      "matchStrings": ["kit_sha: (?<currentDigest>[0-9a-f]{40}) # (?<currentValue>v[0-9][0-9.]*)"],
+      "depNameTemplate": "zCanek/agent-kit",
+      "packageNameTemplate": "https://github.com/zCanek/agent-kit",
+      "datasourceTemplate": "git-tags"
+    }
+  ]
+}

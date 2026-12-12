@@ -17,7 +17,7 @@ ones into proposals. Read `AGENTS.md`, `docs/agent/README.md`, the constitution 
    as a proposal PR.
 4. **Propose** at most as many as your instructions allow today, each as its own
    `docs/proposals/P-<YYYYMMDD>-<NN>.md` from `docs/proposals/TEMPLATE.md`
-   (`source: audit`, `status: proposed`), branch `proposal/<id>`, PR labeled `proposal`, in
+   (`source: auditor`, `status: proposed`), branch `proposal/<id>`, PR labeled `proposal`, in
    Spanish. Name the evidence (tool output, file, line). A technology change (new library,
    service or pattern) also needs a short decision record in the proposal: options, why this
    one, how to undo it.

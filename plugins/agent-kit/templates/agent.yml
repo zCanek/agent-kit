@@ -1,0 +1,67 @@
+name: agent
+
+# Caller of the agent kit (zCanek/agent-kit). Triggers live here; everything else lives in the
+# kit, pinned by commit SHA. kit_sha MUST equal the SHA in `uses:` (prompts and scripts are read
+# from that commit). Update both together, only through a reviewed PR (see the kit's
+# docs/trust.md). Switches are repository variables: AGENT_ENABLED turns everything off.
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  schedule:
+    - cron: "17 13 * * 1-5"   # 07:17 America/Mexico_City, Mon-Fri: pick up approved work
+    - cron: "41 14 * * 1"     # 08:41 America/Mexico_City, Mondays: weekly audit
+  workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [implement, digest, audit]
+        default: implement
+  workflow_run:
+    workflows: ["{{DEPLOY_WORKFLOW}}"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  agent:
+    if: vars.AGENT_ENABLED == 'true'
+    uses: zCanek/agent-kit/.github/workflows/agent.yml@{{KIT_SHA}} # {{KIT_TAG}}
+    with:
+      kit_sha: {{KIT_SHA}} # {{KIT_TAG}}
+      approver: ${{ vars.APPROVER_LOGIN }}
+      contributors: '{{CONTRIBUTORS}}'
+      node_version_file: "{{NODE_VERSION_FILE}}"
+      python_version: "{{PYTHON_VERSION}}"
+      setup: |
+        {{SETUP}}
+      gates: |
+        {{GATES}}
+      required_checks: |
+        {{REQUIRED_CHECKS}}
+      security_paths: |
+        {{SECURITY_PATHS}}
+      ui_paths: |
+        {{UI_PATHS}}
+      models: '{{MODELS}}'
+      staging_url: "{{STAGING_URL}}"
+      audit_tools: |
+        {{AUDIT_TOOLS}}
+      audit_cron: "41 14 * * 1"
+      audit_enabled: ${{ vars.AUDIT_ENABLED == 'true' && 'true' || 'false' }}
+      security_review_enabled: ${{ vars.SECURITY_REVIEW_ENABLED != 'false' && 'true' || 'false' }}
+      ui_review_enabled: ${{ vars.UI_REVIEW_ENABLED == 'true' && 'true' || 'false' }}
+      agent_bot: "{{AGENT_BOT}}"
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      AGENT_APP_ID: ${{ secrets.AGENT_APP_ID }}
+      AGENT_APP_PRIVATE_KEY: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      STAGING_BASIC_AUTH: ${{ secrets.STAGING_BASIC_AUTH }}

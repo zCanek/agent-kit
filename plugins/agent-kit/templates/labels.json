@@ -1,0 +1,10 @@
+[
+  {"name": "proposal", "color": "1d76db", "description": "Propuesta del agente: se aprueba con /aprobar"},
+  {"name": "idea", "color": "c5def5", "description": "Idea para que el agente la convierta en propuesta"},
+  {"name": "bug", "color": "d73a4a", "description": "Defecto reportado; el aprobador lo aprueba con /aprobar"},
+  {"name": "bug-approved", "color": "b60205", "description": "Bug aprobado: el agente lo corrige"},
+  {"name": "needs-approval", "color": "fbca04", "description": "El agente se detuvo y necesita una decisión humana"},
+  {"name": "needs-attention", "color": "e99695", "description": "Algo falló o se ve mal y una persona debe revisarlo"},
+  {"name": "agent-implementation", "color": "0e8a16", "description": "PR de implementación abierto por el agente"},
+  {"name": "digest", "color": "bfdadc", "description": "Resumen diario de respaldo"}
+]

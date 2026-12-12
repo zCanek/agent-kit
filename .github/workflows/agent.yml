@@ -546,6 +546,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'digest'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read   # usage report: the agent app has no Actions permission
     steps:
       - id: app
         uses: actions/create-github-app-token@v1
@@ -562,6 +565,15 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Weekly usage (Mondays)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ github.workflow_ref }}
+        run: |
+          if [[ "$(date +%u)" == 1 ]]; then
+            wf=${WORKFLOW%%@*}; wf=${wf##*/}
+            WORKFLOW=$wf bash .agent-kit/scripts/usage-report.sh "$(date -d '7 days ago' +%Y-%m-%d)" > "$RUNNER_TEMP/usage.md"
+          fi
       - name: Daily digest
         uses: anthropics/claude-code-action@v1
         env:
@@ -569,5 +581,5 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          prompt: Follow .agent-kit/prompts/digest.md exactly.
+          prompt: Follow .agent-kit/prompts/digest.md exactly. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
           claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20

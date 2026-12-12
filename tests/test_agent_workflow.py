@@ -168,5 +168,12 @@ check("audit: auditor with the spec model", len(acl) == 1 and "auditor.md" in ac
       and "fromJSON(inputs.models).spec" in acl[0]["with"]["claude_args"])
 check("audit: single-flight with the proposal writer", au.get("concurrency", {}).get("group") == "agent-proposal-writer")
 
+# ---- digest usage report (Task 8 fix: the app token has no Actions permission)
+dg = jobs.get("digest", {})
+usage = [st for st in steps.get("digest", []) if "usage-report.sh" in str(st.get("run", ""))]
+check("digest: usage report in a shell step with github.token",
+      len(usage) == 1 and usage[0].get("env", {}).get("GH_TOKEN") == "${{ github.token }}")
+check("digest: job may read Actions runs", dg.get("permissions", {}).get("actions") == "read")
+
 if failures:
     sys.exit(f"{len(failures)} failed")
