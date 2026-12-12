@@ -314,6 +314,97 @@ jobs:
           prompt: Follow .agent-kit/prompts/bug.md exactly. The bug is issue #${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120
 
+  # Reviews agent/* PRs (and merges them when every review passed and CI is green) and
+  # claude/* PRs (review only: a person merges those).
+  review:
+    if: >-
+      github.event_name == 'pull_request' && github.event.action != 'closed' &&
+      (startsWith(github.event.pull_request.head.ref, 'agent/') ||
+       startsWith(github.event.pull_request.head.ref, 'claude/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: agent-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Discard any verdict committed in the PR
+        run: rm -f review-verdict.json security-verdict.json
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.ref }}
+          SECURITY_PATHS: ${{ inputs.security_paths }}
+        run: |
+          changed=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "security=$(bash .agent-kit/scripts/match-paths.sh "$SECURITY_PATHS" <<<"$changed")" >> "$GITHUB_OUTPUT"
+      - name: Review (spec compliance and quality)
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          UI_PATHS: ${{ inputs.ui_paths }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
+          prompt: >-
+            Follow .agent-kit/prompts/reviewer.md exactly for PR #${{ github.event.pull_request.number }}.
+            Write the verdict to ${{ runner.temp }}/review-verdict.json.
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+      - name: Security review
+        if: inputs.security_review_enabled == 'true' && steps.paths.outputs.security == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          allowed_bots: ${{ inputs.agent_bot }}
+          prompt: >-
+            Follow .agent-kit/prompts/reviewer-security.md exactly for PR #${{ github.event.pull_request.number }}.
+            Write the verdict to ${{ runner.temp }}/security-verdict.json.
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+      - name: Merge if every review passed and CI is green
+        if: startsWith(github.event.pull_request.head.ref, 'agent/')
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          WORKFLOW: ${{ github.workflow }}
+          REQUIRED: ${{ inputs.required_checks }}
+          SECURITY_RAN: ${{ inputs.security_review_enabled == 'true' && steps.paths.outputs.security == 'true' }}
+        run: |
+          state() { jq -r '.state // "failure"' "$1" 2>/dev/null || echo failure; }
+          ok=true
+          [[ "$(state "$RUNNER_TEMP/review-verdict.json")" == success ]] || ok=false
+          if [[ "$SECURITY_RAN" == true ]]; then
+            [[ "$(state "$RUNNER_TEMP/security-verdict.json")" == success ]] || ok=false
+          fi
+          if [[ $ok != true ]]; then
+            gh pr edit "$PR" --add-label needs-attention; echo "review did not pass"; exit 0
+          fi
+          args=()
+          while IFS= read -r c; do [[ -n "$c" ]] && args+=(--require "$c"); done <<<"$REQUIRED"
+          sleep 30   # let CI register its checks
+          if bash .agent-kit/scripts/wait-checks.sh "$PR" --exclude-workflow "$WORKFLOW" "${args[@]}"; then
+            gh pr merge "$PR" --squash --delete-branch
+          else
+            gh pr edit "$PR" --add-label needs-attention; echo "CI did not pass; left for a human"
+          fi
+
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'digest'

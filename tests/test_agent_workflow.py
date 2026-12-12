@@ -108,5 +108,37 @@ on_text = str(im.get("if", ""))
 for trig in ("'proposal'", "bug-approved", "schedule", "workflow_dispatch"):
     check(f"implement: triggered by {trig}", trig in on_text)
 
+# ---- review (Task 5)
+rv = jobs.get("review", {})
+rvd = dump.get("review", "")
+rvs = steps.get("review", [])
+check("job review exists", "review" in jobs)
+rif = str(rv.get("if", ""))
+check("review: on agent/* and claude/* PRs only",
+      "startsWith(github.event.pull_request.head.ref, 'agent/')" in rif
+      and "startsWith(github.event.pull_request.head.ref, 'claude/')" in rif)
+idx_rm = next((i for i, st in enumerate(rvs) if "rm -f review-verdict.json security-verdict.json" in str(st.get("run", ""))), None)
+idx_cl = next((i for i, st in enumerate(rvs) if str(st.get("uses", "")).startswith("anthropics/claude-code-action")), None)
+check("review: discards committed verdicts before any claude step",
+      idx_rm is not None and idx_cl is not None and idx_rm < idx_cl)
+rcl = [st for st in rvs if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
+check("review: base and security reviewers", len(rcl) == 2
+      and any("prompts/reviewer.md" in st["with"]["prompt"] for st in rcl)
+      and any("prompts/reviewer-security.md" in st["with"]["prompt"] for st in rcl))
+sec = next((st for st in rcl if "reviewer-security" in st["with"]["prompt"]), {})
+check("review: security only when enabled and paths match",
+      "inputs.security_review_enabled == 'true'" in str(sec.get("if", "")) and "steps.paths.outputs.security == 'true'" in str(sec.get("if", "")))
+check("review: allowed_bots from inputs.agent_bot",
+      all(st["with"].get("allowed_bots") == "${{ inputs.agent_bot }}" for st in rcl))
+check("review: verdicts in RUNNER_TEMP", "RUNNER_TEMP" in rvd and "review-verdict.json" in rvd and "security-verdict.json" in rvd)
+merge = next((st for st in rvs if "gh pr merge" in str(st.get("run", ""))), {})
+mrun = str(merge.get("run", ""))
+check("review: merge waits with wait-checks excluding its own workflow",
+      "wait-checks.sh" in mrun and '--exclude-workflow "$WORKFLOW"' in mrun and "github.workflow" in str(merge.get("env", {})))
+check("review: merge passes each required check", "--require" in mrun and "REQUIRED" in str(merge.get("env", {})))
+check("review: merges only agent/* branches", "startsWith(github.event.pull_request.head.ref, 'agent/')" in str(merge.get("if", "")))
+check("review: failure path labels needs-attention", "needs-attention" in mrun)
+check("review: scripts used", "match-paths.sh" in rvd)
+
 if failures:
     sys.exit(f"{len(failures)} failed")
