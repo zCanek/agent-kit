@@ -140,5 +140,33 @@ check("review: merges only agent/* branches", "startsWith(github.event.pull_requ
 check("review: failure path labels needs-attention", "needs-attention" in mrun)
 check("review: scripts used", "match-paths.sh" in rvd)
 
+# ---- ui-review and audit (Task 7)
+for name in ("ui-review", "audit"):
+    check(f"job {name} exists", name in jobs)
+    check(f"{name}: never merges", "gh pr merge" not in dump.get(name, ""))
+ui = jobs.get("ui-review", {}); uid = dump.get("ui-review", ""); uis = steps.get("ui-review", [])
+uif = str(ui.get("if", ""))
+check("ui-review: after a successful deploy run", "workflow_run" in uif and "conclusion == 'success'" in uif)
+check("ui-review: switch and staging url", "inputs.ui_review_enabled == 'true'" in uif and "inputs.staging_url != ''" in uif)
+check("ui-review: ui_paths over the merged commit", "match-paths.sh" in uid and "UI_PATHS" in uid and "~1" in uid)
+pw = next((i for i, st in enumerate(uis) if "playwright" in str(st.get("run", "")) and "install" in str(st.get("run", ""))), None)
+su = next((i for i, st in enumerate(uis) if "inputs.setup" in str(st.get("run", ""))), None)
+check("ui-review: installs Playwright chromium after setup", pw is not None and su is not None and su < pw)
+ucl = [st for st in uis if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
+check("ui-review: reviewer-ui with the review model", len(ucl) == 1 and "reviewer-ui.md" in ucl[0]["with"]["prompt"]
+      and "fromJSON(inputs.models).review" in ucl[0]["with"]["claude_args"])
+check("ui-review: staging env", len(ucl) == 1 and {"STAGING_URL", "STAGING_BASIC_AUTH"} <= set(ucl[0].get("env", {})))
+au = jobs.get("audit", {}); aud = dump.get("audit", ""); aus = steps.get("audit", [])
+auf = str(au.get("if", ""))
+check("audit: weekly schedule or dispatch, behind the switch",
+      "inputs.audit_enabled == 'true'" in auf and "github.event.schedule == inputs.audit_cron" in auf and "'audit'" in auf)
+check("audit: runs audit_tools into RUNNER_TEMP/audit", "AUDIT_TOOLS" in aud and "RUNNER_TEMP/audit" in aud and "tail -n 200" in aud)
+check("audit: reads the radar", "raw.githubusercontent.com/zCanek/radar/main/" in aud)
+check("audit: proposal cap", "proposal-cap.sh" in aud)
+acl = [st for st in aus if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
+check("audit: auditor with the spec model", len(acl) == 1 and "auditor.md" in acl[0]["with"]["prompt"]
+      and "fromJSON(inputs.models).spec" in acl[0]["with"]["claude_args"])
+check("audit: single-flight with the proposal writer", au.get("concurrency", {}).get("group") == "agent-proposal-writer")
+
 if failures:
     sys.exit(f"{len(failures)} failed")

@@ -55,6 +55,10 @@ on:
       audit_enabled:
         type: string
         default: "false"
+      audit_cron:
+        description: The caller's cron string for the weekly audit (must match its `schedule`).
+        type: string
+        default: ""
       security_review_enabled:
         type: string
         default: "true"
@@ -404,6 +408,138 @@ jobs:
           else
             gh pr edit "$PR" --add-label needs-attention; echo "CI did not pass; left for a human"
           fi
+
+  # After the caller's staging deploy succeeds: screenshots the routes the merged commit touched
+  # and opens a needs-attention issue for serious UI problems. Never blocks or reverts anything.
+  ui-review:
+    if: >-
+      github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+      inputs.ui_review_enabled == 'true' && inputs.staging_url != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - id: paths
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          UI_PATHS: ${{ inputs.ui_paths }}
+        run: echo "ui=$(git diff --name-only "$SHA~1" "$SHA" | bash .agent-kit/scripts/match-paths.sh "$UI_PATHS")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.paths.outputs.ui == 'true' && inputs.node_version_file != ''
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+      - uses: actions/setup-python@v5
+        if: steps.paths.outputs.ui == 'true' && inputs.python_version != ''
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Install dependencies
+        if: steps.paths.outputs.ui == 'true' && inputs.setup != ''
+        run: ${{ inputs.setup }}
+      - name: Install Playwright chromium
+        if: steps.paths.outputs.ui == 'true'
+        run: npx -y playwright install --with-deps chromium
+      - name: UI review on staging
+        if: steps.paths.outputs.ui == 'true'
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          STAGING_URL: ${{ inputs.staging_url }}
+          STAGING_BASIC_AUTH: ${{ secrets.STAGING_BASIC_AUTH }}
+          UI_PATHS: ${{ inputs.ui_paths }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: >-
+            Follow .agent-kit/prompts/reviewer-ui.md exactly for commit
+            ${{ github.event.workflow_run.head_sha }} (deployed to staging).
+          claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60
+
+  # Weekly: non-AI audit tools first, then the radar, then at most the day's proposal cap.
+  audit:
+    if: >-
+      inputs.audit_enabled == 'true' &&
+      ((github.event_name == 'schedule' && inputs.audit_cron != '' && github.event.schedule == inputs.audit_cron) ||
+       (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'audit'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    concurrency:
+      group: agent-proposal-writer
+      cancel-in-progress: false
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/checkout@v4
+        with:
+          repository: zCanek/agent-kit
+          ref: ${{ inputs.kit_sha }}
+          path: .agent-kit
+      - run: echo ".agent-kit/" >> .git/info/exclude
+      - uses: actions/setup-node@v4
+        if: inputs.node_version_file != ''
+        with:
+          node-version-file: ${{ inputs.node_version_file }}
+      - uses: actions/setup-python@v5
+        if: inputs.python_version != ''
+        with:
+          python-version: ${{ inputs.python_version }}
+      - name: Install dependencies
+        if: inputs.setup != ''
+        run: ${{ inputs.setup }}
+      - name: Non-AI audit tools
+        env:
+          AUDIT_TOOLS: ${{ inputs.audit_tools }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/audit"; n=0
+          while IFS= read -r cmd; do
+            [[ -z "$cmd" ]] && continue; n=$((n + 1))
+            { echo "\$ $cmd"; bash -c "$cmd" 2>&1 || echo "(exit $?)"; } | tail -n 200 > "$RUNNER_TEMP/audit/$n.txt"
+          done <<<"$AUDIT_TOOLS"
+      - name: Latest radar (optional)
+        run: |
+          for w in "$(date -u +%G-W%V)" "$(date -u -d '7 days ago' +%G-W%V)"; do
+            if curl -fsSL "https://raw.githubusercontent.com/zCanek/radar/main/$w.md" -o "$RUNNER_TEMP/radar.md"; then
+              echo "radar $w"; exit 0
+            fi
+          done
+          echo "no radar file this week or last"; rm -f "$RUNNER_TEMP/radar.md"
+      - id: cap
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: echo "left=$(bash .agent-kit/scripts/proposal-cap.sh)" >> "$GITHUB_OUTPUT"
+      - name: Audit
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app.outputs.token }}
+          prompt: >-
+            Follow .agent-kit/prompts/auditor.md exactly. Tool results are in
+            ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
+            New proposals you may still open today: ${{ steps.cap.outputs.left }}.
+          claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80
 
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:
