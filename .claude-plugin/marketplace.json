@@ -1,0 +1,13 @@
+{
+  "name": "agent-kit",
+  "owner": {
+    "name": "zCanek"
+  },
+  "plugins": [
+    {
+      "name": "agent-kit",
+      "source": "./plugins/agent-kit",
+      "description": "Propose-approve-build workflow for any repo: onboarding skill, reusable workflow, prompts."
+    }
+  ]
+}
