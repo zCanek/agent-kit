@@ -207,7 +207,7 @@ jobs:
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-propose/SKILL.md for issue
             #${{ github.event.issue.number }}: case
             ${{ steps.auth.outputs.decision == 'correct' && 'correction' || (github.event.label.name == 'bug' && 'new bug' || 'new idea') }}.
-            Your bot login is ${{ inputs.agent_bot }}.
+            Your bot login is ${{ inputs.agent_bot }}; the approver is ${{ inputs.approver }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Report a failure (timeout, turn limit, usage limit, API error)
         if: failure() && steps.app.outputs.token != ''
@@ -643,6 +643,7 @@ jobs:
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-audit/SKILL.md. Tool results
             are in ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
+            The approver is ${{ inputs.approver }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Report a failure (timeout, turn limit, usage limit, API error)
         if: failure() && steps.app.outputs.token != ''

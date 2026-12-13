@@ -252,5 +252,11 @@ for job_name, job in jobs.items():
 raw = open(WF).read()
 check("no plain-scalar prompt contains ' #'",
       not re.search(r"^\s+prompt: (?!>|\|).* #", raw, re.M))
+# ---- v2.1.7: proposals mention the approver so GitHub notifies them at once
+for job_name in ("propose", "audit"):
+    prs = [str(st.get("with", {}).get("prompt", "")) for st in steps[job_name] if "SKILL.md" in str(st.get("with", {}).get("prompt", ""))]
+    check(f"{job_name}: prompt names the approver", any("${{ inputs.approver }}" in pr for pr in prs))
+skill = (ROOT / "plugins/agent-kit/skills/agent-propose/SKILL.md").read_text()
+check("proposal format mentions the approver", "@<approver>: para aprobar" in skill)
 if failures:
     sys.exit(f"{len(failures)} failed")

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v2.1.7 — 2026-12-13
+Bump `uses:` and `kit_sha`.
+- Every new proposal (from an `idea`, a `bug` or the weekly audit) ends with `@<approver>`, so
+  GitHub notifies the approver at once (GitHub Mobile push). Duet still checks every few hours.
+
 ## v2.1.6 — 2026-12-13
 Bump `uses:` and `kit_sha`. Optional: copy the new line under "Limits" in
 `templates/agent-README.md` into the repo's `docs/agent/README.md`.

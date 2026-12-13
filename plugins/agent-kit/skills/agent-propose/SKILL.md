@@ -26,8 +26,12 @@ touches_approval_list: false | true
 **Riesgos y cómo revertir**
 
 ---
-Para aprobar comenta `/aprobar`. Para cambiar algo, comenta qué.
+@<approver>: para aprobar comenta `/aprobar`. Para cambiar algo, comenta qué.
 ```
+
+The last line mentions the approver login from your instructions: GitHub notifies them right
+away (GitHub Mobile push). Only a new comment notifies, so a correction edits in place and needs
+no mention.
 
 Size honestly: S ≈ 1 day, M ≈ 3 days, L ≈ 1 week of human work. `touches_approval_list: true`
 if it touches any item of the closed list in `docs/agent/README.md`. The agent cannot push files under `.github/workflows/` (no
