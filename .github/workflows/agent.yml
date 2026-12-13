@@ -319,7 +319,8 @@ jobs:
           allowed_bots: ${{ inputs.agent_bot }}
           # Works on main, not on a PR's code: a merged agent PR that starts it is not "untrusted".
           restrict_untrusted_prs: "false"
-          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-build/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
+          prompt: >-
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-build/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Implement a small proposal (small lane)
         if: steps.pick.outputs.lane == 'small'
@@ -333,7 +334,8 @@ jobs:
           allowed_bots: ${{ inputs.agent_bot }}
           # Works on main, not on a PR's code: a merged agent PR that starts it is not "untrusted".
           restrict_untrusted_prs: "false"
-          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-small/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
+          prompt: >-
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-small/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Fix an approved bug (bug lane)
         if: steps.pick.outputs.lane == 'bug'
@@ -347,7 +349,8 @@ jobs:
           allowed_bots: ${{ inputs.agent_bot }}
           # Works on main, not on a PR's code: a merged agent PR that starts it is not "untrusted".
           restrict_untrusted_prs: "false"
-          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-fix-bug/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved diagnosis in ${{ runner.temp }}/proposal.md.
+          prompt: >-
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-fix-bug/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved diagnosis in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Check the agent produced its branch (a silent no-op is a failure)
         if: steps.pick.outputs.lane != ''

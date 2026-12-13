@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v2.1.4 — 2026-12-13
+Bump `uses:` and `kit_sha`.
+- The implementer never got its task (since v2.0.0): its three prompts were plain YAML scalars,
+  and ` #` starts a comment, so `Issue #<n>, id …, approved proposal in …` reached Claude as just
+  `… Issue`. Claude ended in seconds without a branch. The prompts are folded scalars now, and a
+  test reads the parsed prompts.
+
 ## v2.1.3 — 2026-12-13
 Bump `uses:` and `kit_sha`.
 - The implementer did nothing when a merged agent PR started it: claude-code-action treated the

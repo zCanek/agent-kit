@@ -241,5 +241,15 @@ check("only the implementer turns restrict_untrusted_prs off",
       all("restrict_untrusted_prs" not in dump[n] for n in jobs if n != "implement"))
 chk = [st for st in steps["implement"] if "git ls-remote --heads origin" in str(st.get("run", ""))]
 check("implement: no branch after Claude is a failure", len(chk) == 1 and "exit 1" in chk[0]["run"])
+# ---- v2.1.4: a plain YAML scalar ends at " #": every Claude prompt must reach the action whole
+for job_name, job in jobs.items():
+    for st in job.get("steps", []):
+        pr = str(st.get("with", {}).get("prompt", ""))
+        if "SKILL.md" in pr and ("Issue" in pr or "proposal" in pr):
+            check(f"{job_name}/{st.get('name')}: prompt keeps the issue number and proposal path",
+                  "${{ steps.pick.outputs.n }}" in pr and "proposal.md" in pr)
+raw = open(WF).read()
+check("no plain-scalar prompt contains ' #'",
+      not re.search(r"^\s+prompt: (?!>|\|).* #", raw, re.M))
 if failures:
     sys.exit(f"{len(failures)} failed")
