@@ -1,7 +1,7 @@
 ## Summary
 <!-- What changed, in 2-4 lines. -->
 
-**Work item:** `docs/proposals/<id>.md` or `Fixes #<n>` · **Feature:** `specs/<NNN>-<name>/` (full lane only)
+**Work item:** `Fixes #<n>` (proposal in `docs/proposals/P-<n>.md`) · **Feature:** `specs/<NNN>-<name>/` (full lane only)
 
 ## Acceptance criteria
 <!-- Copied from the proposal or the issue, each with how it was verified. -->

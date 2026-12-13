@@ -14,7 +14,7 @@ for f in "$TPL"/*.yml; do
   check "$(basename "$f") parses as YAML" 0 0 ok "$out"
 done
 out=$(py 'import json,sys; print(" ".join(sorted(l["name"] for l in json.load(open(sys.argv[1])))))' "$TPL/labels.json")
-check "labels.json has exactly the 8 labels" 0 0 "agent-implementation bug bug-approved digest idea needs-approval needs-attention proposal" "$out"
+check "labels.json has exactly the 8 labels" 0 0 "agent-implementation approved bug digest idea needs-approval needs-attention proposal" "$out"
 out=$(py 'import json,sys; ls=json.load(open(sys.argv[1])); print(all(set(l)=={"name","color","description"} and len(l["color"])==6 for l in ls))' "$TPL/labels.json")
 check "every label has a 6-hex color and a description" 0 0 True "$out"
 
@@ -70,4 +70,12 @@ check "kit-sha: a tag instead of a SHA fails" 0 0 1 "$(ks "$(caller v1.0.2 v1.0.
 check "kit-sha: missing kit_sha fails" 0 0 1 "$(ks '    uses: zCanek/agent-kit/.github/workflows/agent.yml@'$A'\n')"
 check "kit-sha: no caller at all fails" 0 0 1 "$(ks 'name: x\n')"
 check "kit-sha: a second, mismatched caller fails" 0 0 1 "$(ks "$(caller $A $A)" "$(caller $B $A)")"
+out=$(grep -c '^name: agent-' "$ROOT"/plugins/agent-kit/skills/agent-*/SKILL.md | grep -c ':1$')
+check "10 role skills, each with its name" 0 0 10 "$out"
+missing=""
+for f in "$ROOT"/plugins/agent-kit/skills/agent-*/SKILL.md; do
+  n=$(sed -n 's/^name: //p' "$f"); [[ "$n" == "$(basename "$(dirname "$f")")" ]] || missing+=" $f"
+  sed -n '2,/^---$/p' "$f" | grep -qE '^description: .{40,}' || missing+=" $f(description)"
+done
+check "every role skill: name matches its folder, has a description" 0 0 "" "$missing"
 finish

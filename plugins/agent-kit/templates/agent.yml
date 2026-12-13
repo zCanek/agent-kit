@@ -38,7 +38,7 @@ jobs:
     with:
       kit_sha: {{KIT_SHA}} # {{KIT_TAG}}
       approver: ${{ vars.APPROVER_LOGIN }}
-      approval_apps: '{{APPROVAL_APPS}}'
+      duet_bot: "{{DUET_BOT}}"
       contributors: '{{CONTRIBUTORS}}'
       node_version_file: "{{NODE_VERSION_FILE}}"
       python_version: "{{PYTHON_VERSION}}"

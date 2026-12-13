@@ -1,34 +1,31 @@
 #!/usr/bin/env bash
-# Decides what a GitHub event may ask of the agent. Prints one word:
-#   approve  `/aprobar` at the start of a comment, by the approver, typed by a person (no
-#            performed_via_github_app) or posted for them by an app in <approval-apps> (never
-#            the agent's own app), on a PR labeled proposal or an issue labeled bug
-#   correct  any other comment on a PR labeled proposal, by the approver or a contributor
-#   request  an issue labeled idea or bug, by the approver or a contributor
-#   ignore   anything else
-# Usage: authorize.sh <event-name> <event-json-path> <approver-login> <contributors-json-array>
-#        [<approval-apps-json-array> [<agent-bot-login>]]
+# Decides what a GitHub event may ask of the agent. Everything happens on issues. Prints one word:
+#   approve  `/aprobar` at the start of a comment on an issue labeled `proposal` (and `idea` or
+#            `bug`), by the approver typed by hand (no performed_via_github_app), or by Duet's
+#            bot (<duet-bot>, the Claude app Duet comments through) when one is configured
+#   correct  any other comment on an issue labeled `proposal`, by the approver, a contributor
+#            or Duet's bot
+#   request  an issue labeled `idea` or `bug` by the approver, a contributor or Duet's bot
+#   ignore   anything else (pull requests, other people, the agent itself)
+# Usage: authorize.sh <event-name> <event-json-path> <approver-login> <contributors-json-array> [<duet-bot>]
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { echo "usage: authorize.sh <event-name> <event-json> <approver> <contributors-json> [<approval-apps-json> [<agent-bot>]]" >&2; exit 1; }
-event=$1 json=$2 approver=$3 contributors=$4 apps=${5:-[]} bot=${6:-}
-[[ -n "$apps" ]] || apps="[]"
+[[ $# -ge 4 && $# -le 5 ]] || { echo "usage: authorize.sh <event-name> <event-json> <approver> <contributors-json> [<duet-bot>]" >&2; exit 1; }
+event=$1 json=$2 approver=$3 contributors=$4 duet=${5:-}
 
-jq -r --arg ev "$event" --arg approver "$approver" --argjson contrib "$contributors" --argjson apps "$apps" --arg bot "${bot%\[bot\]}" '
-  def allowed($who): $who == $approver or ($contrib | index($who)) != null;
-  def labels: [.issue.labels[]?.name];
-  def by_person_or_allowed_app:
-    (.comment.performed_via_github_app.slug // null) as $app
-    | $app == null or ($app != $bot and ($apps | index($app)) != null);
+jq -r --arg ev "$event" --arg approver "$approver" --argjson contrib "$contributors" --arg duet "$duet" '
+  def duet($who): $duet != "" and $who == $duet;
+  def allowed($who): $who == $approver or ($contrib | index($who)) != null or duet($who);
+  def has($l): [.issue.labels[]?.name] | index($l) != null;
   if $ev == "issue_comment" then
     .comment.user.login as $who
-    | if (.comment.body | startswith("/aprobar")) then
-        if $who == $approver and by_person_or_allowed_app
-           and (if .issue.pull_request != null then (labels | index("proposal") != null)
-                else (labels | index("bug") != null) end)
+    | if .issue.pull_request != null then "ignore"
+      elif (.comment.body | startswith("/aprobar")) then
+        if (($who == $approver and .comment.performed_via_github_app == null) or duet($who))
+           and has("proposal") and (has("idea") or has("bug"))
         then "approve" else "ignore" end
-      elif (.issue.pull_request != null) and (labels | index("proposal") != null) and allowed($who)
-      then "correct" else "ignore" end
-  elif $ev == "issues" and .action == "labeled"
+      elif has("proposal") and allowed($who) then "correct"
+      else "ignore" end
+  elif $ev == "issues" and .action == "labeled" and .issue.pull_request == null
        and (.label.name == "idea" or .label.name == "bug") and allowed(.sender.login)
   then "request"
   else "ignore" end

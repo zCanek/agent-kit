@@ -16,12 +16,12 @@ on:
         description: GitHub login whose `/aprobar` approves proposals and bugs.
         type: string
         required: true
-      approval_apps:
+      duet_bot:
         description: >-
-          JSON array of GitHub App slugs that may post the approver's `/aprobar` for them (e.g.
-          the app Duet comments through). Never the agent's own app. Default: only typed by hand.
+          Login of the bot Duet comments through (the Claude GitHub App, e.g. claude[bot]). Its
+          `/aprobar`, ideas and corrections count like the approver's. Empty: Duet cannot approve.
         type: string
-        default: "[]"
+        default: ""
       contributors:
         description: JSON array of logins that may correct proposals and request ideas or bugs.
         type: string
@@ -101,10 +101,12 @@ env:
   TZ: America/Mexico_City
 
 jobs:
-  # `/aprobar` from the approver: merges a proposal PR (which starts the implementer) or
-  # labels a bug issue bug-approved (which also starts it).
+  # `/aprobar` on an issue with a proposal, from the approver (typed) or Duet's bot: labels the
+  # issue `approved`, which starts the implementer. Only if the proposal was not edited after it.
   approve:
-    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/aprobar')
+    if: >-
+      github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, '/aprobar')
     runs-on: ubuntu-latest
     steps:
       - id: app
@@ -125,42 +127,36 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-          APPROVAL_APPS: ${{ inputs.approval_apps }}
-          AGENT_BOT: ${{ inputs.agent_bot }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$APPROVAL_APPS" "$AGENT_BOT")" >> "$GITHUB_OUTPUT"
-      - name: Merge the approved proposal (this merge starts the implementer)
-        if: steps.auth.outputs.decision == 'approve' && github.event.issue.pull_request
+          DUET_BOT: ${{ inputs.duet_bot }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_BOT")" >> "$GITHUB_OUTPUT"
+      - name: Approve (the `approved` label starts the implementer)
+        if: steps.auth.outputs.decision == 'approve'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           N: ${{ github.event.issue.number }}
           APPROVED_AT: ${{ github.event.comment.created_at }}
+          AGENT_BOT: ${{ inputs.agent_bot }}
         run: |
-          # Merge exactly what was approved: only proposal files, nothing pushed after /aprobar.
-          if sha=$(bash .agent-kit/scripts/proposal-guard.sh "$N" "$APPROVED_AT"); then
-            gh pr merge "$N" --squash --match-head-commit "$sha" --repo "$GITHUB_REPOSITORY"
-          else
-            gh pr comment "$N" --repo "$GITHUB_REPOSITORY" --body "No se fusionó: el PR cambia archivos fuera de las propuestas o cambió después del /aprobar. Revísalo y vuelve a comentar /aprobar."
+          p=$(bash .agent-kit/scripts/proposal-comment.sh "$N") || p=""
+          if [[ -z "$p" || "$(jq -r .updated_at <<<"$p")" > "$APPROVED_AT" ]]; then
+            gh issue comment "$N" --body "No se aprobó: no hay propuesta o cambió después del /aprobar. Revísala y vuelve a comentar /aprobar."
             exit 1
           fi
-      - name: Approve the bug (this label starts the implementer)
-        if: steps.auth.outputs.decision == 'approve' && !github.event.issue.pull_request
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          N: ${{ github.event.issue.number }}
-        run: gh issue edit "$N" --add-label bug-approved --repo "$GITHUB_REPOSITORY"
+          gh issue edit "$N" --add-label approved --remove-label proposal
+          gh issue comment "$N" --body "Aprobado. Entra en la cola del agente (los bugs van primero, un cambio a la vez)."
 
-  # An `idea` issue becomes a proposal PR; a comment on a proposal PR revises it.
+  # An `idea` or `bug` issue gets a proposal comment; a comment on it revises the proposal.
   propose:
     if: >-
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
        (github.event.label.name == 'idea' || github.event.label.name == 'bug')) ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
        !startsWith(github.event.comment.body, '/aprobar') &&
        contains(github.event.issue.labels.*.name, 'proposal'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: agent-proposal-writer-${{ github.event.issue.number }}
+      group: agent-propose-${{ github.event.issue.number }}
       cancel-in-progress: false
     steps:
       - id: app
@@ -186,9 +182,8 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-          APPROVAL_APPS: ${{ inputs.approval_apps }}
-          AGENT_BOT: ${{ inputs.agent_bot }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$APPROVAL_APPS" "$AGENT_BOT")" >> "$GITHUB_OUTPUT"
+          DUET_BOT: ${{ inputs.duet_bot }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_BOT")" >> "$GITHUB_OUTPUT"
       # Only an explicit request (a label) from a person gets an answer; comments are ignored
       # silently, and bots are never answered, so the agent cannot loop on its own comments.
       - name: Refuse a request from someone not allowed
@@ -198,31 +193,21 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           N: ${{ github.event.issue.number }}
-        run: gh issue comment "$N" --repo "$GITHUB_REPOSITORY" --body "Solo el aprobador o los colaboradores configurados pueden pedir trabajo al agente en este repo."
-      - name: Check out the proposal PR branch
-        if: steps.auth.outputs.decision == 'correct'
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          N: ${{ github.event.issue.number }}
-        run: gh pr checkout "$N"
-      - id: cap
-        if: steps.auth.outputs.decision == 'correct' || (steps.auth.outputs.decision == 'request' && github.event.label.name == 'idea')
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: echo "left=$(bash .agent-kit/scripts/proposal-cap.sh)" >> "$GITHUB_OUTPUT"
+        run: gh issue comment "$N" --body "Solo el aprobador, los colaboradores configurados o Duet pueden pedir trabajo al agente en este repo."
       - name: Write or revise the proposal
-        if: steps.cap.outputs.left != ''
+        if: steps.auth.outputs.decision == 'request' || steps.auth.outputs.decision == 'correct'
         uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/proposal-writer.md exactly for ${{ github.event_name }}
-            on #${{ github.event.issue.number }}. New proposals you may still open today:
-            ${{ steps.cap.outputs.left }}.
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-propose/SKILL.md for issue
+            #${{ github.event.issue.number }}: case
+            ${{ steps.auth.outputs.decision == 'correct' && 'correction' || (github.event.label.name == 'bug' && 'new bug' || 'new idea') }}.
+            Your bot login is ${{ inputs.agent_bot }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Report a failure (timeout, turn limit, usage limit, API error)
         if: failure() && steps.app.outputs.token != ''
@@ -232,21 +217,18 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
-          gh issue comment "$N" --repo "$GITHUB_REPOSITORY" \
+          gh issue comment "$N" \
             --body "El agente falló al escribir o corregir la propuesta: $RUN_URL.$why Reintenta con Re-run en esa ejecución o vuelve a poner la etiqueta."
-          gh issue edit "$N" --repo "$GITHUB_REPOSITORY" --add-label needs-attention
+          gh issue edit "$N" --add-label needs-attention
 
-  # Builds the next approved item: a bug (B-<n>), a small proposal (S) or a full one (M/L).
+  # Builds the next approved issue: a bug (B-<n>), a small idea (P-<n>, S) or a full one (M/L).
   implement:
     if: >-
       (github.event_name == 'pull_request' && github.event.action == 'closed' &&
        github.event.pull_request.merged == true &&
-       contains(github.event.pull_request.labels.*.name, 'proposal')) ||
-      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
-       github.event.pull_request.merged == true &&
        startsWith(github.event.pull_request.head.ref, 'agent/')) ||
       (github.event_name == 'issues' && github.event.action == 'labeled' &&
-       github.event.label.name == 'bug-approved' && github.event.sender.login == inputs.agent_bot) ||
+       github.event.label.name == 'approved' && github.event.sender.login == inputs.agent_bot) ||
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && github.event.inputs.job == 'implement')
     runs-on: ubuntu-latest
@@ -284,14 +266,10 @@ jobs:
           set +e; out=$(bash .agent-kit/scripts/next-work.sh); rc=$?; set -e
           echo "next-work exit $rc: $out"
           if [[ $rc -eq 0 ]]; then
-            lane=${out%% *}; ref=${out#* }
-            if [[ $lane == bug ]]; then
-              id="B-$ref"; size=S
-            else
-              id=$(basename "$ref" .md)
-              size=$(sed -n '2,/^---$/{s/^size:[[:space:]]*//p}' "$ref" | head -n1)
-            fi
-            { echo "lane=$lane"; echo "ref=$ref"; echo "id=$id"; echo "size=$size"; } >> "$GITHUB_OUTPUT"
+            read -r lane n size <<<"$out"
+            if [[ $lane == bug ]]; then id="B-$n"; else id="P-$n"; fi
+            bash .agent-kit/scripts/proposal-comment.sh "$n" | jq -r .body > "$RUNNER_TEMP/proposal.md"
+            { echo "lane=$lane"; echo "n=$n"; echo "id=$id"; echo "size=$size"; } >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
         if: steps.pick.outputs.lane != '' && inputs.node_version_file != ''
@@ -313,10 +291,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/implementer-spec.md exactly. The proposal is
-            ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}, size ${{ steps.pick.outputs.size }}).
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-spec/SKILL.md.
+            Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md, size ${{ steps.pick.outputs.size }}.
           claude_args: --model ${{ steps.pick.outputs.size == 'L' && fromJSON(inputs.models).spec_l || fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - id: ready
         if: steps.pick.outputs.lane == 'full'
@@ -336,8 +314,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
-          prompt: Follow .agent-kit/prompts/implementer-build.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-build/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Implement a small proposal (small lane)
         if: steps.pick.outputs.lane == 'small'
@@ -348,8 +326,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
-          prompt: Follow .agent-kit/prompts/implementer-small.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-small/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Fix an approved bug (bug lane)
         if: steps.pick.outputs.lane == 'bug'
@@ -360,8 +338,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
-          prompt: Follow .agent-kit/prompts/bug.md exactly. The bug is issue #${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-fix-bug/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved diagnosis in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Label the agent PR (one change at a time does not depend on the model)
         if: always() && steps.pick.outputs.lane != ''
@@ -376,11 +354,13 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ID: ${{ steps.pick.outputs.id }}
+          N: ${{ steps.pick.outputs.n }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
-          gh issue create --label needs-attention --title "El agente falló en $ID" \
+          gh issue comment "$N" \
             --body "La ejecución del implementador falló antes de terminar: $RUN_URL.$why Si existe la rama agent/$ID, bórrala para reintentar."
+          gh issue edit "$N" --add-label needs-attention
 
   # Reviews agent/* PRs (and merges them when every review passed and CI is green) and
   # claude/* PRs (review only: a person merges those).
@@ -432,9 +412,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/reviewer.md exactly for PR #${{ github.event.pull_request.number }}.
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-review/SKILL.md for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/review-verdict.json.
           claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Security review
@@ -445,9 +425,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/reviewer-security.md exactly for PR #${{ github.event.pull_request.number }}.
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-review-security/SKILL.md for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/security-verdict.json.
           claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Merge if every review passed and CI is green
@@ -550,9 +530,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/reviewer-ui.md exactly for commit
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-review-ui/SKILL.md for commit
             ${{ github.event.workflow_run.head_sha }} (deployed to staging).
           claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Report a failure (timeout, turn limit, usage limit, API error)
@@ -565,7 +545,7 @@ jobs:
           gh issue create --repo "$GITHUB_REPOSITORY" --label needs-attention --title "La revisión de UI del agente falló" \
             --body "La ejecución falló antes de terminar: $RUN_URL.$why"
 
-  # Weekly: non-AI audit tools first, then the radar, then at most the day's proposal cap.
+  # Weekly: non-AI audit tools first, then the radar; at most 3 new proposals as issues.
   audit:
     if: >-
       inputs.audit_enabled == 'true' &&
@@ -624,10 +604,6 @@ jobs:
             fi
           done
           echo "no radar file this week or last"; rm -f "$RUNNER_TEMP/radar.md"
-      - id: cap
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-        run: echo "left=$(bash .agent-kit/scripts/proposal-cap.sh)" >> "$GITHUB_OUTPUT"
       - name: Audit
         uses: anthropics/claude-code-action@v1
         env:
@@ -635,11 +611,10 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
           prompt: >-
-            Follow .agent-kit/prompts/auditor.md exactly. Tool results are in
-            ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
-            New proposals you may still open today: ${{ steps.cap.outputs.left }}.
+            Use the skill .agent-kit/plugins/agent-kit/skills/agent-audit/SKILL.md. Tool results
+            are in ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Report a failure (timeout, turn limit, usage limit, API error)
         if: failure() && steps.app.outputs.token != ''
@@ -695,6 +670,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }}
-          prompt: Follow .agent-kit/prompts/digest.md exactly. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
+          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-digest/SKILL.md. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
           claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}

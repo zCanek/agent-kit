@@ -1,9 +1,31 @@
 # Changelog
 
 ## Unreleased
-- `kit-sha.yml` runs on every PR: with a paths filter it never appeared on PRs that do not
-  touch workflows, and as a required check it made the agent's merge wait until timeout.
-  Repos that installed it: remove the `paths:` lines.
+
+## v2.0.0 — 2026-12-12
+The whole cycle now lives on one issue, and Duet can approve. Breaking: see "Migrating".
+- **Proposals are a comment on the issue**, not a PR. `idea` or `bug` → the agent comments a
+  proposal (a diagnosis for bugs) and labels the issue `proposal`; comments revise it in place.
+- **`/aprobar` goes on the issue**, typed by the approver or posted by Duet's bot (new input
+  `duet_bot`, e.g. `claude[bot]`: Duet comments through the Claude GitHub App). The agent labels
+  the issue `approved` (replaces `bug-approved`) only if the proposal was not edited after the
+  `/aprobar`. Duet can also open ideas and bugs and correct proposals.
+- **One PR per change**: the implementer saves the approved proposal as
+  `docs/proposals/P-<n>.md` inside its PR, which says `Fixes #<n>`; ids are `P-<issue>` and
+  `B-<issue>`. A crash comments on the issue instead of opening a new one.
+- **Roles are skills** of the plugin (`plugins/agent-kit/skills/agent-*`), usable by hand too;
+  `prompts/` is gone (the radar task moved to `docs/radar-task.md`).
+- Removed: proposal PRs, `proposal-guard.sh`, `proposal-cap.sh` and the daily cap,
+  `approval_apps`, `docs/proposals/TEMPLATE.md` and `rejected.md` (reject = close the issue as
+  not planned). The weekly audit opens at most 3 issues with a ready proposal.
+- `kit-sha.yml` runs on every PR (it is a required check).
+
+### Migrating from v1
+1. Bump `uses:` and `kit_sha`; replace `approval_apps` with `duet_bot: "claude[bot]"` (or `""`).
+2. Labels: `gh label create approved --color 0e8a16 --description "Aprobado: en la cola del agente"`,
+   then delete `bug-approved`.
+3. Close any open proposal PR; label its source issue `idea` again to get the proposal there.
+4. Remove the `paths:` lines from `.github/workflows/kit-sha.yml`.
 
 ## v1.0.4 — 2026-12-12
 Bump `uses:` and `kit_sha` together.

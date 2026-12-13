@@ -1,5 +1,5 @@
 {
   "name": "agent-kit",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "description": "Propose-approve-build workflow for any repo: onboarding skill, reusable workflow, prompts."
 }

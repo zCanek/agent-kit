@@ -54,8 +54,10 @@ for name in jobs:
           and kit[0]["with"].get("path") == ".agent-kit")
     check(f"{name}: excludes .agent-kit from git", ".agent-kit/" in dump[name] and "info/exclude" in dump[name])
     check(f"{name}: mints the agent app token", len(uses(name, "actions/create-github-app-token")) == 1)
-for p in re.findall(r"\.agent-kit/prompts/([\w-]+\.md)", text):
-    check(f"prompt {p} exists", (ROOT / "prompts" / p).exists())
+skills_used = re.findall(r"\.agent-kit/(plugins/agent-kit/skills/[\w-]+/SKILL\.md)", text)
+check("roles are skills of the plugin", len(set(skills_used)) == 10 and "prompts/" not in text)
+for p in set(skills_used):
+    check(f"skill {p} exists", (ROOT / p).exists())
 for p in re.findall(r"\.agent-kit/scripts/([\w-]+\.sh)", text):
     check(f"script {p} exists", (ROOT / "scripts" / p).exists())
 
@@ -67,13 +69,20 @@ for name in ("approve", "propose"):
     check(f"{name}: if does not compare the comment author directly",
           "comment.user.login" not in str(jobs.get(name, {}).get("if", "")))
 ap = dump.get("approve", "")
-check("approve: merges an approved proposal PR", "gh pr merge" in ap and "--squash" in ap)
-check("approve: labels an approved bug bug-approved", "--add-label bug-approved" in ap)
+check("approve: never merges", "gh pr merge" not in ap)
+check("approve: labels the issue approved and drops proposal", "--add-label approved --remove-label proposal" in ap)
+check("approve: refuses a proposal edited after the /aprobar",
+      "proposal-comment.sh" in ap and "comment.created_at" in ap and "updated_at" in ap)
+check("approve: only on issues", "!github.event.issue.pull_request" in str(jobs["approve"]["if"]))
+check("approve and propose: Duet's bot passed to authorize.sh",
+      all("inputs.duet_bot" in dump[n] for n in ("approve", "propose")))
+check("input duet_bot declared, approval_apps gone", "duet_bot" in call["inputs"] and "approval_apps" not in call["inputs"])
 check("approve: acts only on decision approve", "decision == 'approve'" in ap)
 pr = dump.get("propose", "")
-check("propose: uses proposal-cap.sh", "proposal-cap.sh" in pr)
-check("propose: one queue per issue, so a burst is not dropped (review I5)",
-      jobs.get("propose", {}).get("concurrency", {}).get("group") == "agent-proposal-writer-${{ github.event.issue.number }}")
+check("propose: no daily cap", "proposal-cap" not in text)
+check("propose: one queue per issue, so a burst is not dropped",
+      jobs.get("propose", {}).get("concurrency", {}).get("group") == "agent-propose-${{ github.event.issue.number }}")
+check("propose: only issues, never PRs", "!github.event.issue.pull_request" in str(jobs["propose"]["if"]))
 check("propose: never answers bots", "sender.type" in pr)
 check("digest: only on manual dispatch job=digest",
       "workflow_dispatch" in str(jobs.get("digest", {}).get("if", ""))
@@ -88,11 +97,11 @@ check("implement: single-flight", im.get("concurrency", {}).get("group") == "age
 check("implement: picks work with next-work.sh in a shell step",
       any("next-work.sh" in str(s.get("run", "")) for s in steps.get("implement", [])))
 claude = [s for s in steps.get("implement", []) if str(s.get("uses", "")).startswith("anthropics/claude-code-action")]
-prompts = {re.search(r"prompts/([\w-]+)\.md", s["with"]["prompt"]).group(1): s for s in claude}
-check("implement: four claude steps (spec, build, small, bug)",
-      set(prompts) == {"implementer-spec", "implementer-build", "implementer-small", "bug"})
-if set(prompts) == {"implementer-spec", "implementer-build", "implementer-small", "bug"}:
-    sp, bu, sm, bg = (prompts[k] for k in ("implementer-spec", "implementer-build", "implementer-small", "bug"))
+prompts = {re.search(r"skills/agent-([\w-]+)/SKILL\.md", s["with"]["prompt"]).group(1): s for s in claude}
+LANES = {"implement-spec", "implement-build", "implement-small", "fix-bug"}
+check("implement: four claude steps (spec, build, small, bug)", set(prompts) == LANES)
+if set(prompts) == LANES:
+    sp, bu, sm, bg = (prompts[k] for k in ("implement-spec", "implement-build", "implement-small", "fix-bug"))
     check("full lane: spec step only for lane full", "lane == 'full'" in sp["if"])
     check("full lane: spec model is spec or spec_l by size",
           "spec_l" in sp["with"]["claude_args"] and ".spec" in sp["with"]["claude_args"])
@@ -100,13 +109,14 @@ if set(prompts) == {"implementer-spec", "implementer-build", "implementer-small"
     check("small lane step", "lane == 'small'" in sm["if"])
     check("bug lane step", "lane == 'bug'" in bg["if"])
     for k, st in prompts.items():
-        if k != "implementer-spec":
+        if k != "implement-spec":
             check(f"{k}: uses the build model", "fromJSON(inputs.models).build" in st["with"]["claude_args"])
         check(f"{k}: gets GATES", "GATES" in st.get("env", {}))
 setup = [s for s in steps.get("implement", []) if "inputs.setup" in str(s.get("run", ""))]
 check("implement: setup runs only when there is work", len(setup) == 1 and "steps.pick.outputs.lane" in str(setup[0].get("if", "")))
 on_text = str(im.get("if", ""))
-for trig in ("'proposal'", "bug-approved", "schedule", "workflow_dispatch"):
+check("implement: no longer started by merging a proposal PR", "'proposal'" not in on_text)
+for trig in ("'approved'", "schedule", "workflow_dispatch"):
     check(f"implement: triggered by {trig}", trig in on_text)
 
 # ---- review (Task 5)
@@ -124,13 +134,13 @@ check("review: discards committed verdicts before any claude step",
       idx_rm is not None and idx_cl is not None and idx_rm < idx_cl)
 rcl = [st for st in rvs if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
 check("review: base and security reviewers", len(rcl) == 2
-      and any("prompts/reviewer.md" in st["with"]["prompt"] for st in rcl)
-      and any("prompts/reviewer-security.md" in st["with"]["prompt"] for st in rcl))
-sec = next((st for st in rcl if "reviewer-security" in st["with"]["prompt"]), {})
+      and any("skills/agent-review/" in st["with"]["prompt"] for st in rcl)
+      and any("skills/agent-review-security/" in st["with"]["prompt"] for st in rcl))
+sec = next((st for st in rcl if "agent-review-security" in st["with"]["prompt"]), {})
 check("review: security only when enabled and paths match",
       "inputs.security_review_enabled == 'true'" in str(sec.get("if", "")) and "steps.paths.outputs.security == 'true'" in str(sec.get("if", "")))
 check("review: allowed_bots from inputs.agent_bot",
-      all(st["with"].get("allowed_bots") == "${{ inputs.agent_bot }}" for st in rcl))
+      all(st["with"].get("allowed_bots") == "${{ inputs.agent_bot }},${{ inputs.duet_bot }}" for st in rcl))
 check("review: verdicts in RUNNER_TEMP", "RUNNER_TEMP" in rvd and "review-verdict.json" in rvd and "security-verdict.json" in rvd)
 merge = next((st for st in rvs if "gh pr merge" in str(st.get("run", ""))), {})
 mrun = str(merge.get("run", ""))
@@ -154,7 +164,7 @@ pw = next((i for i, st in enumerate(uis) if "playwright" in str(st.get("run", ""
 su = next((i for i, st in enumerate(uis) if "inputs.setup" in str(st.get("run", ""))), None)
 check("ui-review: installs Playwright chromium after setup", pw is not None and su is not None and su < pw)
 ucl = [st for st in uis if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
-check("ui-review: reviewer-ui with the review model", len(ucl) == 1 and "reviewer-ui.md" in ucl[0]["with"]["prompt"]
+check("ui-review: reviewer-ui with the review model", len(ucl) == 1 and "agent-review-ui" in ucl[0]["with"]["prompt"]
       and "fromJSON(inputs.models).review" in ucl[0]["with"]["claude_args"])
 check("ui-review: staging env", len(ucl) == 1 and {"STAGING_URL", "STAGING_BASIC_AUTH"} <= set(ucl[0].get("env", {})))
 au = jobs.get("audit", {}); aud = dump.get("audit", ""); aus = steps.get("audit", [])
@@ -163,9 +173,9 @@ check("audit: weekly schedule or dispatch, behind the switch",
       "inputs.audit_enabled == 'true'" in auf and "github.event.schedule == inputs.audit_cron" in auf and "'audit'" in auf)
 check("audit: runs audit_tools into RUNNER_TEMP/audit", "AUDIT_TOOLS" in aud and "RUNNER_TEMP/audit" in aud and "tail -n 200" in aud)
 check("audit: reads the radar", "raw.githubusercontent.com/zCanek/radar/main/" in aud)
-check("audit: proposal cap", "proposal-cap.sh" in aud)
+check("audit: no proposal cap script", "proposal-cap.sh" not in aud)
 acl = [st for st in aus if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
-check("audit: auditor with the spec model", len(acl) == 1 and "auditor.md" in acl[0]["with"]["prompt"]
+check("audit: auditor with the spec model", len(acl) == 1 and "agent-audit" in acl[0]["with"]["prompt"]
       and "fromJSON(inputs.models).spec" in acl[0]["with"]["claude_args"])
 check("audit: its own single-flight group (review I5)", au.get("concurrency", {}).get("group") == "agent-audit")
 
@@ -180,28 +190,25 @@ check("digest: job may read Actions runs", dg.get("permissions", {}).get("action
 allc = [(n, st) for n in jobs for st in steps[n] if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
 for n, st in allc:
     w = st.get("with", {})
-    check(f"{n}/{st.get('name', '?')}: allowed_bots is the agent bot (I8)", w.get("allowed_bots") == "${{ inputs.agent_bot }}")
+    check(f"{n}/{st.get('name', '?')}: allowed_bots are the agent and Duet's bot", w.get("allowed_bots") == "${{ inputs.agent_bot }},${{ inputs.duet_bot }}")
     check(f"{n}/{st.get('name', '?')}: explicit tool policy and RUNNER_TEMP (I8)",
           "--allowedTools" in w.get("claude_args", "") and "--add-dir ${{ runner.temp }}" in w.get("claude_args", ""))
 imif = str(jobs["implement"].get("if", ""))
-check("implement: bug-approved event counts only from the agent bot (C1)",
-      "github.event.label.name == 'bug-approved' && github.event.sender.login == inputs.agent_bot" in imif.replace("\n", " ").replace("  ", " ")
-      or ("bug-approved" in imif and "github.event.sender.login == inputs.agent_bot" in imif))
+check("implement: the approved label counts only from the agent bot",
+      "github.event.label.name == 'approved' && github.event.sender.login == inputs.agent_bot" in imif)
 pick = next(st for st in steps["implement"] if st.get("id") == "pick")
 check("implement: next-work gets AGENT_BOT (C1)", pick.get("env", {}).get("AGENT_BOT") == "${{ inputs.agent_bot }}")
 check("implement: a merged agent/* PR starts the next item (I6)", "startsWith(github.event.pull_request.head.ref, 'agent/')" in imif)
 lab = [st for st in steps["implement"] if "--add-label agent-implementation" in str(st.get("run", ""))]
 check("implement: labels its PR agent-implementation deterministically (I4)", len(lab) == 1 and "always()" in str(lab[0].get("if", "")))
 fl = [st for st in steps["implement"] if "failure()" in str(st.get("if", "")) and "needs-attention" in str(st.get("run", ""))]
-check("implement: a crash opens a needs-attention issue (I6)", len(fl) == 1)
+check("implement: a crash comments on its issue with needs-attention", len(fl) == 1 and "gh issue comment" in fl[0]["run"])
+check("implement: gives the approved proposal to Claude", "proposal-comment.sh" in str(pick.get("run", "")) and "proposal.md" in str(pick.get("run", "")))
 mg = next(st for st in steps["review"] if "gh pr merge" in str(st.get("run", "")))
 mif = str(mg.get("if", ""))
 check("review: merges only PRs the agent bot opened from this repo (I2)",
       "github.event.pull_request.user.login == inputs.agent_bot" in mif and "github.event.pull_request.head.repo.full_name == github.repository" in mif)
 check("review: merge step runs even if a review step failed (I6)", "!cancelled()" in mif)
-apm = next(st for st in steps["approve"] if "gh pr merge" in str(st.get("run", "")))
-check("approve: proposal guard and --match-head-commit (I3)",
-      "proposal-guard.sh" in apm["run"] and "--match-head-commit" in apm["run"] and "comment.created_at" in str(apm.get("env", {})))
 
 # ---- v1.0.2: every job that runs Claude reports its failure with the run link
 for name in ("propose", "review", "ui-review", "audit"):

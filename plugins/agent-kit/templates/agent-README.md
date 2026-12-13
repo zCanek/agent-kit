@@ -4,41 +4,36 @@ This repo runs the agent kit (`zCanek/agent-kit`, version pinned in
 `.github/workflows/agent.yml`). The agent proposes, builds, reviews and deploys to staging;
 a person decides what gets built and what reaches production.
 
-## Two human approvals per change
-1. **What to build.** The approver comments `/aprobar` on a proposal PR (`proposal` label) or
-   on a bug issue (`bug` label). Only the approver's comment counts: typed by them, or posted
-   for them by an app listed in `approval_apps` (Duet, when they ask it in the chat). Any other
-   app, the agent itself and anyone else are ignored. The agent then
-   merges the proposal exactly as approved (only proposal files, nothing pushed after the
-   `/aprobar`) or adds `bug-approved` to the bug; a `bug-approved` label added by anyone else
-   does not count.
-2. **Production.** The approver runs `release-sign.sh` from the kit on their own machine. It
-   shows what changes, asks to type `firmar`, and pushes a tag `prod-YYYYMMDD-HHMM` signed with their SSH key; the server verifies the
-   signature before deploying. Rollback: sign a new tag on an older commit of `main`.
+## The cycle, all on one issue
+1. **Ask.** Label an issue `idea` or `bug` (or ask Duet to open it).
+2. **Proposal.** The agent comments a proposal on that issue (for a bug, a diagnosis) and labels
+   it `proposal`. Comment on the issue to change it; the agent rewrites its proposal.
+3. **Approve.** Comment `/aprobar` on the issue, or ask Duet to. The agent labels it `approved`
+   and it enters the queue. A proposal edited after the `/aprobar` is not built.
+4. **Build.** The agent opens one PR (`agent/P-<n>` or `agent/B-<n>`, `Fixes #<n>`) with the
+   proposal saved in `docs/proposals/P-<n>.md`, the code and the tests.
+5. **Review and merge.** Spec and quality review always, security review on sensitive paths,
+   every required check green: then it squash-merges and the issue closes. Staging deploys.
+6. **Production.** Only the approver: `release-sign.sh` from the kit, on their own machine,
+   pushes a `prod-YYYYMMDD-HHMM` tag signed with their SSH key; the server verifies it before
+   deploying. Rollback: sign a new tag on an older commit of `main`.
 
-Everything between them is autonomous: building, quality gates, review, squash-merge to
-`main` (only with every review and CI green) and the staging deploy.
+To reject a proposal, close the issue as **not planned**; the agent will not propose it again.
 
-## Who can ask for work
-- The approver and the contributors listed in `.github/workflows/agent.yml` may label an issue
-  `idea` (becomes a proposal) or `bug`, and may comment on a proposal PR to correct it.
-- Anyone else is ignored.
+## Who counts
+- `/aprobar`: the approver typing it, or Duet's bot (`duet_bot` in the workflow, the Claude
+  GitHub App Duet comments through). Never the agent itself, never anyone else.
+- Ideas, bugs and corrections: the approver, the contributors listed in the workflow, and Duet.
+- Production: only the approver's signing key. Duet never has it.
 
 ## Lanes
-| Work | Started by | What the agent does |
-| --- | --- | --- |
-| Bug (`B-<issue>`) | `/aprobar` on a `bug` issue → `bug-approved` | Failing test, fix, gates, PR `Fixes #<n>` |
-| Small proposal (`size: S`) | `/aprobar` on the proposal PR | Acceptance criteria as tests, TDD, gates, PR |
-| Full proposal (`size: M`/`L`) | `/aprobar` on the proposal PR | Spec Kit specify → plan → tasks → analyze → implement → converge, gates, PR |
+| Work | What the agent does |
+| --- | --- |
+| Bug (`B-<n>`) | Failing test, fix the cause, gates, PR |
+| Small idea (`size: S`) | Acceptance criteria as tests, TDD, gates, PR |
+| Full idea (`size: M`/`L`) | Spec Kit specify → plan → tasks → analyze → implement → converge, gates, PR |
 
-Approved bugs go before proposals. One change at a time: while an agent PR is open, nothing
-new starts.
-
-## Reviews
-- Always: spec compliance and code quality.
-- When the diff touches security-sensitive paths: a security review (`/security-review`).
-- After a staging deploy that touched UI paths: screenshots and a UI critique; serious
-  problems open a `needs-attention` issue.
+Bugs go first. One change at a time: while an agent PR is open, nothing new starts.
 
 ## Always ask first (closed list)
 - Paid services or plan upgrades.
@@ -47,20 +42,13 @@ new starts.
 - Creating accounts in external services.
 - A full spec that grew more than 2x the approved size or touches any item above.
 
-The agent opens an issue labeled `needs-approval`, writes `docs/agent/state/<id>.md` with
-`status: blocked` on its branch, and stops.
+The agent comments on the issue, labels it `needs-approval`, writes
+`docs/agent/state/<id>.md` with `status: blocked` on its branch, and stops. To retry, delete
+the branch `agent/<id>`.
 
 ## Limits
-- At most 6 new proposals per day in this repo; bugs and revisions do not count.
 - Stop after 3 consecutive failed gate runs on the same task; mark it blocked and report.
-
-## Lifecycle
-A proposal file on `main` is approved (it got there through `/aprobar`) and never changes
-afterwards. Progress lives outside it:
-- branch `agent/<id>` exists → in progress, or blocked (see `docs/agent/state/<id>.md` on that
-  branch and the `needs-approval` issue). To retry a blocked one, delete the branch.
-- `docs/agent/state/<id>.md` on `main` with `status: done` → shipped to staging.
-- Rejected proposals are closed PRs, logged in `docs/proposals/rejected.md`.
+- Any failed run comments on its issue or PR with the link and the reason (`needs-attention`).
 
 ## Switches (repository variables)
 `AGENT_ENABLED` (everything), `DEPLOY_ENABLED` (production), `AUDIT_ENABLED` (weekly audit),

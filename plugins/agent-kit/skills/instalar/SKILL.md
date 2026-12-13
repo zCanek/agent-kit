@@ -50,8 +50,7 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
    - `.github/workflows/release.yml` from `release.yml`, only if production deploys to a server
      the person controls; otherwise skip it and say why.
    - `docs/agent/README.md` (`agent-README.md`), `docs/agent/state/README.md`
-     (`state-README.md`), `docs/proposals/TEMPLATE.md` (`PROPOSAL_TEMPLATE.md`),
-     `docs/proposals/rejected.md`, `.github/PULL_REQUEST_TEMPLATE/agent.md` (`agent-pr.md`),
+     (`state-README.md`), `.github/PULL_REQUEST_TEMPLATE/agent.md` (`agent-pr.md`),
      an ADR from `adr-agent.md` in the repo's decisions folder (create `docs/decisions/` if
      none), and merge `renovate-kit.json` into the Renovate config (create one if none).
    - Labels: for each entry of `labels.json`,
@@ -63,17 +62,17 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
      `CLAUDE_CODE_OAUTH_TOKEN`, `AGENT_APP_ID`, `AGENT_APP_PRIVATE_KEY`.
    - `gh label list` has the 8 labels.
    - The caller's `uses:` SHA equals `kit_sha`: the `kit-sha` check passed on the `agent-setup` PR.
-   - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (ask a contributor to
-     comment it on a test proposal PR, check the run decided `ignore`).
-   - Drill: Duet aprueba solo cuando el aprobador se lo pide (with `AGENT_ENABLED=false`): ask
-     Duet to comment `/aprobar` on a test proposal PR, read the comment with
-     `gh api repos/<repo>/issues/comments/<id> --jq '.user.login, .performed_via_github_app.slug'`.
-     If the author is the approver and there is an app slug, put that slug in `approval_apps`;
-     if there is no slug, Duet cannot be told apart from the approver: say so and leave `[]`.
+   - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (on a test `idea`
+     issue that already has the agent's proposal: ask another account to comment it, check the
+     run decided `ignore` and the issue did not get `approved`).
+   - Drill: Duet's bot name. Ask Duet for any comment on the test issue, then
+     `gh api repos/<repo>/issues/<n>/comments --jq '.[-1].user.login'`. Put that login in
+     `duet_bot` (it must differ from the agent's bot) and open a one-line PR if it differs from
+     what you filled. Then ask Duet to comment `/aprobar` there: the issue must get `approved`.
    - Drill: un tag sin firma es rechazado por el servidor (only if `release.yml` was
      installed: push `prod-<now>` unsigned, check the deploy job failed at the server).
 9. **Baseline.** Write the initial diagnosis to `docs/agent/backlog.md` (one line per finding,
-   with evidence). At most 6 proposals a day enter the cycle; the weekly auditor picks from it.
+   with evidence). The weekly auditor reads it and opens at most 3 proposals a week.
 
 ## Placeholders
 
@@ -81,7 +80,7 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
 | --- | --- |
 | `{{KIT_SHA}}` | Commit SHA (40 hex) of the kit tag. Same value in `uses:` and `kit_sha`. |
 | `{{KIT_TAG}}` | That tag, e.g. `v1.0.0` (a comment, read by Renovate). |
-| `{{APPROVAL_APPS}}` | JSON array of app slugs that may post the approver's `/aprobar` (the app Duet comments through, found with the Duet drill); `[]` until then. Never the agent's app. |
+| `{{DUET_BOT}}` | Login of the bot Duet comments through (the Claude GitHub App), usually `claude[bot]`; confirmed by the Duet drill. Empty if the repo does not use Duet. |
 | `{{CONTRIBUTORS}}` | JSON array of GitHub logins, e.g. `["octocat"]`; `[]` if none. |
 | `{{NODE_VERSION_FILE}}` | e.g. `.nvmrc` or `web/.nvmrc`; empty for no Node. |
 | `{{PYTHON_VERSION}}` | e.g. `3.12`; empty for no Python. |
