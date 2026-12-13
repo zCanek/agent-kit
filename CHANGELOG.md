@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- `kit-sha.yml` runs on every PR: with a paths filter it never appeared on PRs that do not
+  touch workflows, and as a required check it made the agent's merge wait until timeout.
+  Repos that installed it: remove the `paths:` lines.
 
 ## v1.0.4 — 2026-12-12
 Bump `uses:` and `kit_sha` together.

@@ -4,12 +4,11 @@ name: kit-sha
 # workflow pins `uses:` to a different commit than its `kit_sha:` input (prompts and scripts
 # would then come from another version than the workflow). Generic: checks every workflow file.
 
+# Runs on every PR (no paths filter): it is a required check, so it must exist on all of them.
 on:
   pull_request:
-    paths: [".github/workflows/**"]
   push:
     branches: [main]
-    paths: [".github/workflows/**"]
 
 permissions:
   contents: read

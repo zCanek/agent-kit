@@ -54,6 +54,8 @@ if "vars.DEPLOY_ENABLED" not in s: errs.append("no DEPLOY_ENABLED switch")
 print("; ".join(errs) or "ok")' "$TPL/release.yml")
 check "release template: tag push, passes the tag, checks PROD_OK" 0 0 ok "$out"
 
+out=$(py 'import sys,yaml; d=yaml.safe_load(open(sys.argv[1])); on=d.get(True) or d["on"]; print("paths" in str(on))' "$TPL/kit-sha.yml")
+check "kit-sha: runs on every PR (it is a required check)" 0 0 False "$out"
 # kit-sha.yml: run its check against fixture callers.
 KS=$(mktemp -d); trap 'rm -rf "$KS"' EXIT
 py 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["kit-sha"]["steps"][1]["run"])' "$TPL/kit-sha.yml" > "$KS/check.sh"
