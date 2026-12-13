@@ -49,6 +49,8 @@ The agent comments on the issue, labels it `needs-approval`, writes
 the branch `agent/<id>`.
 
 ## Limits
+- The agent cannot change `.github/workflows/` (its app has no Workflows permission): CI and
+  workflow changes are done by a person, through a PR.
 - Stop after 3 consecutive failed gate runs on the same task; mark it blocked and report.
 - Any failed run comments on its issue or PR with the link and the reason (`needs-attention`).
 

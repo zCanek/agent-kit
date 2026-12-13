@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v2.1.6 — 2026-12-13
+Bump `uses:` and `kit_sha`. Optional: copy the new line under "Limits" in
+`templates/agent-README.md` into the repo's `docs/agent/README.md`.
+- The auditor proposed CI changes the agent cannot build: its app has no Workflows permission,
+  so any push under `.github/workflows/` is refused. The audit and propose skills now keep
+  workflow changes out of what the agent builds; the auditor lists them in the backlog as manual.
+
 ## v2.1.5 — 2026-12-13
 Bump `uses:` and `kit_sha`.
 - The branch check added in v2.1.3 failed every implementer run, even when the PR was open:

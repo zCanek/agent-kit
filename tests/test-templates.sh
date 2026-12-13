@@ -80,4 +80,8 @@ for f in "$ROOT"/plugins/agent-kit/skills/agent-*/SKILL.md; do
   sed -n '2,/^---$/p' "$f" | grep -qE '^description: .{40,}' || missing+=" $f(description)"
 done
 check "every role skill: name matches its folder, has a description" 0 0 "" "$missing"
+for sk in agent-audit agent-propose; do
+  if grep -q '.github/workflows/' "plugins/agent-kit/skills/$sk/SKILL.md"; then r=0; else r=1; fi
+  check "$sk knows the agent cannot push .github/workflows/" 0 "$r"
+done
 finish

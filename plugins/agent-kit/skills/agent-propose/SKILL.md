@@ -30,7 +30,9 @@ Para aprobar comenta `/aprobar`. Para cambiar algo, comenta qué.
 ```
 
 Size honestly: S ≈ 1 day, M ≈ 3 days, L ≈ 1 week of human work. `touches_approval_list: true`
-if it touches any item of the closed list in `docs/agent/README.md`. A technology change (new
+if it touches any item of the closed list in `docs/agent/README.md`. The agent cannot push files under `.github/workflows/` (no
+Workflows permission, on purpose): if the idea needs one, say so in **Propuesta**, keep that part
+out of the acceptance criteria, and name it as a manual step for the approver. A technology change (new
 library, service or pattern) adds **Registro de decisión**: options, why this one, how to undo.
 
 Cases, from your instructions:

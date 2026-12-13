@@ -19,6 +19,9 @@ not planned (`gh issue list --state closed --search "reason:\"not planned\""`).
    first comment, in the exact format of the `agent-propose` skill
    (`.agent-kit/plugins/agent-kit/skills/agent-propose/SKILL.md`), then add `proposal` to it.
    Name the evidence (tool output, file, line).
+   Only propose what the agent can build: it cannot push anything under `.github/workflows/`
+   (its GitHub App has no Workflows permission, on purpose). A finding that needs a workflow
+   change goes to the backlog issue marked `(manual: .github/workflows)`.
 5. **The rest** (good findings over 3): one issue `Backlog de auditoría <YYYY-Www>`, one line
    each with its evidence. If nothing is worth it, do nothing.
 
