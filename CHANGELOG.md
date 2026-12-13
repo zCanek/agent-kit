@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v2.1.3 — 2026-12-13
+Bump `uses:` and `kit_sha`.
+- The implementer did nothing when a merged agent PR started it: claude-code-action treated the
+  run as an untrusted PR (the agent's bot has no confirmed write access) and denied every
+  command. The implementer works on `main`, so its steps set `restrict_untrusted_prs: "false"`.
+- A Claude step that ends without pushing `agent/<id>` now fails the job, which comments on the
+  issue with the run link (`needs-attention`), instead of passing in silence.
+
 ## v2.1.2 — 2026-12-13
 Bump `uses:` and `kit_sha` (the caller already grants `actions: read`).
 - The merge still waited until timeout: `gh pr checks` also reads each check's workflow name,

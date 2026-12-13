@@ -234,5 +234,12 @@ check("review: job may read checks, statuses and PRs",
       and rvp.get("actions") == "read")
 check("review: wait-checks runs with github.token",
       'GH_TOKEN="$CHECKS_TOKEN" bash .agent-kit/scripts/wait-checks.sh' in mrun and merge.get("env", {}).get("CHECKS_TOKEN") == "${{ github.token }}")
+# ---- v2.1.3: the implementer works on main; a merged agent PR must not make it "untrusted"
+for st in claude:
+    check(f"implement/{st.get('name')}: restrict_untrusted_prs off", st["with"].get("restrict_untrusted_prs") == "false")
+check("only the implementer turns restrict_untrusted_prs off",
+      all("restrict_untrusted_prs" not in dump[n] for n in jobs if n != "implement"))
+chk = [st for st in steps["implement"] if "git ls-remote --heads origin" in str(st.get("run", ""))]
+check("implement: no branch after Claude is a failure", len(chk) == 1 and "exit 1" in chk[0]["run"])
 if failures:
     sys.exit(f"{len(failures)} failed")
