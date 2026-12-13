@@ -30,6 +30,9 @@ on:
 permissions:
   contents: read
   actions: read
+  checks: read          # the review job reads check runs before merging
+  statuses: read
+  pull-requests: read
 
 jobs:
   agent:

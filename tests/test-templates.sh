@@ -37,6 +37,8 @@ if job.get("if") != "vars.AGENT_ENABLED == '"'"'true'"'"'": errs.append("no AGEN
 w=job.get("with",{})
 if w.get("approver") != "${{ vars.APPROVER_LOGIN }}": errs.append("approver not from vars")
 errs += [f"unknown input {k}" for k in w if k not in inputs]
+perms=yaml.safe_load(re.sub(r"\{\{[A-Z_]+\}\}", "x", src)).get("permissions",{})
+errs += [f"caller lacks {k}: read" for k in ("checks","statuses","pull-requests") if perms.get(k) != "read"]
 errs += [f"missing required input {k}" for k,v in inputs.items() if v.get("required") and k not in w]
 errs += [f"missing secret {k}" for k,v in secrets.items() if v.get("required") and k not in job.get("secrets",{})]
 for v in ("AUDIT_ENABLED","SECURITY_REVIEW_ENABLED","UI_REVIEW_ENABLED"):

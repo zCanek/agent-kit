@@ -371,6 +371,11 @@ jobs:
        startsWith(github.event.pull_request.head.ref, 'claude/'))
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      checks: read          # wait-checks: the agent app has no Checks permission
+      statuses: read
+      pull-requests: read
     concurrency:
       group: agent-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -437,6 +442,7 @@ jobs:
           github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          CHECKS_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           WORKFLOW: ${{ github.workflow }}
           REQUIRED: ${{ inputs.required_checks }}
@@ -454,7 +460,7 @@ jobs:
           args=()
           while IFS= read -r c; do [[ -n "$c" ]] && args+=(--require "$c"); done <<<"$REQUIRED"
           sleep 30   # let CI register its checks
-          if bash .agent-kit/scripts/wait-checks.sh "$PR" --exclude-workflow "$WORKFLOW" "${args[@]}"; then
+          if GH_TOKEN="$CHECKS_TOKEN" bash .agent-kit/scripts/wait-checks.sh "$PR" --exclude-workflow "$WORKFLOW" "${args[@]}"; then
             gh pr merge "$PR" --squash --delete-branch
           else
             gh pr edit "$PR" --add-label needs-attention; echo "CI did not pass; left for a human"

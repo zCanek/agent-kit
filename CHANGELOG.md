@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v2.1.1 — 2026-12-12
+Bump `uses:` and `kit_sha`, and add to the caller's `permissions:` `checks: read`,
+`statuses: read` and `pull-requests: read`.
+- The merge never happened: `wait-checks.sh` ran with the agent app's token, which has no Checks
+  permission, so it saw only commit statuses, never the required check runs, and waited until
+  the 40-minute timeout (`needs-attention`). It now runs with the Actions token, and the review
+  job asks for `checks`, `statuses` and `pull-requests` read.
+
 ## v2.1.0 — 2026-12-12
 Bump `uses:` and `kit_sha` together; rename the input.
 - Duet is recognized by its **app**, not a bot login: it comments with the approver's own

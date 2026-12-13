@@ -227,5 +227,11 @@ for name in ("propose", "review", "ui-review", "audit", "implement"):
     rep = [st for st in steps[name] if "failure()" in str(st.get("if", ""))]
     check(f"{name}: failure report says why", len(rep) == 1 and "claude-error.sh" in rep[0]["run"] and "$why" in rep[0]["run"])
 
+# ---- v2.1.1: wait-checks reads check runs with the Actions token (the app has no Checks permission)
+rvp = jobs["review"].get("permissions", {})
+check("review: job may read checks, statuses and PRs",
+      rvp.get("checks") == "read" and rvp.get("statuses") == "read" and rvp.get("pull-requests") == "read")
+check("review: wait-checks runs with github.token",
+      'GH_TOKEN="$CHECKS_TOKEN" bash .agent-kit/scripts/wait-checks.sh' in mrun and merge.get("env", {}).get("CHECKS_TOKEN") == "${{ github.token }}")
 if failures:
     sys.exit(f"{len(failures)} failed")
