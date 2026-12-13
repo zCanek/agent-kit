@@ -44,6 +44,9 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
    `docs/agent/backlog.md`.
 6. **Files** on branch `agent-setup`, from the templates:
    - `.github/workflows/agent.yml` from `agent.yml`, placeholders filled (table below).
+   - `.github/workflows/kit-sha.yml` from `kit-sha.yml` (no placeholders): CI that fails when
+     a `uses:` SHA of the kit differs from `kit_sha`. Add `kit-sha` to `{{REQUIRED_CHECKS}}` and,
+     if the repo has branch protection, tell the person to make it a required check.
    - `.github/workflows/release.yml` from `release.yml`, only if production deploys to a server
      the person controls; otherwise skip it and say why.
    - `docs/agent/README.md` (`agent-README.md`), `docs/agent/state/README.md`
@@ -59,7 +62,7 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
    - `gh variable list` shows `APPROVER_LOGIN` and `AGENT_ENABLED`; `gh secret list` shows
      `CLAUDE_CODE_OAUTH_TOKEN`, `AGENT_APP_ID`, `AGENT_APP_PRIVATE_KEY`.
    - `gh label list` has the 8 labels.
-   - The caller's `uses:` SHA equals `kit_sha`.
+   - The caller's `uses:` SHA equals `kit_sha`: the `kit-sha` check passed on the `agent-setup` PR.
    - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (ask a contributor to
      comment it on a test proposal PR, check the run decided `ignore`).
    - Drill: un tag sin firma es rechazado por el servidor (only if `release.yml` was

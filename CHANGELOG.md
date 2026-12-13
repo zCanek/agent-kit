@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v1.0.2 — 2026-12-12
+Bump `uses:` and `kit_sha` together.
+- `propose`, `review`, `ui-review` and `audit` report a failed run (timeout, turn limit, usage
+  limit, API error) with the run link: `propose` comments on the issue or proposal PR and labels
+  it `needs-attention`, `review` does the same on the PR, `ui-review` and `audit` open a
+  `needs-attention` issue. Before, a Claude failure there left no trace outside Actions.
+- New template `kit-sha.yml`, installed by `/agent-kit:instalar`: a CI job `kit-sha` that fails
+  when any workflow pins the kit's `uses:` to a SHA other than its `kit_sha` (or to a tag).
+
 ## v1.0.1 — 2026-12-12
 Fixes from the first full review. Bump `uses:` and `kit_sha` together.
 - A bug counts as approved only when the agent app added `bug-approved` (after the approver's

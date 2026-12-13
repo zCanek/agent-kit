@@ -53,4 +53,19 @@ if "github.ref_name" not in s or "PROD_OK" not in s: errs.append("no tag passed 
 if "vars.DEPLOY_ENABLED" not in s: errs.append("no DEPLOY_ENABLED switch")
 print("; ".join(errs) or "ok")' "$TPL/release.yml")
 check "release template: tag push, passes the tag, checks PROD_OK" 0 0 ok "$out"
+
+# kit-sha.yml: run its check against fixture callers.
+KS=$(mktemp -d); trap 'rm -rf "$KS"' EXIT
+py 'import sys,yaml; print(yaml.safe_load(open(sys.argv[1]))["jobs"]["kit-sha"]["steps"][1]["run"])' "$TPL/kit-sha.yml" > "$KS/check.sh"
+A=0123456789abcdef0123456789abcdef01234567; B=89abcdef0123456789abcdef0123456789abcdef
+ks() { rm -rf "$KS/r"; mkdir -p "$KS/r/.github/workflows"; printf '%b' "$1" > "$KS/r/.github/workflows/agent.yml"
+  [[ -n "${2:-}" ]] && printf '%b' "$2" > "$KS/r/.github/workflows/ci.yml"
+  (cd "$KS/r" && bash "$KS/check.sh" >/dev/null 2>&1); echo $?; }
+caller() { printf '    uses: zCanek/agent-kit/.github/workflows/agent.yml@%s # v1\\n    with:\\n      kit_sha: %s # v1\\n' "$1" "$2"; }
+check "kit-sha: equal SHAs pass" 0 0 0 "$(ks "$(caller $A $A)" 'name: ci\n')"
+check "kit-sha: different SHAs fail" 0 0 1 "$(ks "$(caller $A $B)")"
+check "kit-sha: a tag instead of a SHA fails" 0 0 1 "$(ks "$(caller v1.0.2 v1.0.2)")"
+check "kit-sha: missing kit_sha fails" 0 0 1 "$(ks '    uses: zCanek/agent-kit/.github/workflows/agent.yml@'$A'\n')"
+check "kit-sha: no caller at all fails" 0 0 1 "$(ks 'name: x\n')"
+check "kit-sha: a second, mismatched caller fails" 0 0 1 "$(ks "$(caller $A $A)" "$(caller $B $A)")"
 finish

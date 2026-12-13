@@ -1,0 +1,42 @@
+name: kit-sha
+
+# Installed by the agent kit's /agent-kit:instalar. Fails when a caller of the kit's reusable
+# workflow pins `uses:` to a different commit than its `kit_sha:` input (prompts and scripts
+# would then come from another version than the workflow). Generic: checks every workflow file.
+
+on:
+  pull_request:
+    paths: [".github/workflows/**"]
+  push:
+    branches: [main]
+    paths: [".github/workflows/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  kit-sha:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: uses SHA equals kit_sha
+        run: |
+          shopt -s nullglob; callers=0; bad=0
+          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+            uses=$(grep -oE 'agent-kit/\.github/workflows/[A-Za-z0-9._-]+@[^[:space:]#]+' "$f" | sed 's/.*@//' | sort -u)
+            kit=$(grep -oE '^[[:space:]]*kit_sha:[[:space:]]*[^[:space:]#]+' "$f" | sed 's/.*kit_sha:[[:space:]]*//' | sort -u)
+            [[ -z "$uses" && -z "$kit" ]] && continue
+            callers=$((callers + 1))
+            if [[ $(wc -l <<<"$uses") -ne 1 || $(wc -l <<<"$kit") -ne 1 || -z "$uses" || -z "$kit" ]]; then
+              echo "::error file=$f::needs exactly one kit uses: SHA and one kit_sha (uses: '${uses//$'\n'/ }', kit_sha: '${kit//$'\n'/ }')"; bad=1; continue
+            fi
+            if [[ ! "$uses" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error file=$f::uses: must pin a 40-hex commit SHA, got '$uses'"; bad=1
+            elif [[ "$uses" != "$kit" ]]; then
+              echo "::error file=$f::uses: pins $uses but kit_sha is $kit"; bad=1
+            else
+              echo "ok $f $uses"
+            fi
+          done
+          if [[ $callers -eq 0 ]]; then echo "::error::no caller of the agent kit found in .github/workflows"; exit 1; fi
+          exit $bad

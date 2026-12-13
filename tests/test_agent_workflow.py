@@ -203,5 +203,12 @@ apm = next(st for st in steps["approve"] if "gh pr merge" in str(st.get("run", "
 check("approve: proposal guard and --match-head-commit (I3)",
       "proposal-guard.sh" in apm["run"] and "--match-head-commit" in apm["run"] and "comment.created_at" in str(apm.get("env", {})))
 
+# ---- v1.0.2: every job that runs Claude reports its failure with the run link
+for name in ("propose", "review", "ui-review", "audit"):
+    rep = [st for st in steps[name] if "failure()" in str(st.get("if", ""))]
+    check(f"{name}: reports a failure with the run link and needs-attention",
+          len(rep) == 1 and "RUN_URL" in rep[0].get("env", {}) and "github.run_id" in rep[0]["env"]["RUN_URL"]
+          and "needs-attention" in rep[0]["run"] and rep is not None and steps[name][-1] is rep[0])
+
 if failures:
     sys.exit(f"{len(failures)} failed")

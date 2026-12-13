@@ -210,6 +210,16 @@ jobs:
             on #${{ github.event.issue.number }}. New proposals you may still open today:
             ${{ steps.cap.outputs.left }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
+      - name: Report a failure (timeout, turn limit, usage limit, API error)
+        if: failure() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          N: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$N" --repo "$GITHUB_REPOSITORY" \
+            --body "El agente falló al escribir o corregir la propuesta: $RUN_URL. Reintenta con Re-run en esa ejecución o vuelve a poner la etiqueta."
+          gh issue edit "$N" --repo "$GITHUB_REPOSITORY" --add-label needs-attention
 
   # Builds the next approved item: a bug (B-<n>), a small proposal (S) or a full one (M/L).
   implement:
@@ -445,6 +455,16 @@ jobs:
           else
             gh pr edit "$PR" --add-label needs-attention; echo "CI did not pass; left for a human"
           fi
+      - name: Report a failure (timeout, turn limit, usage limit, API error)
+        if: failure() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "La revisión del agente falló antes de terminar: $RUN_URL. El PR no se fusiona; reintenta con Re-run en esa ejecución."
+          gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label needs-attention
 
   # After the caller's staging deploy succeeds: screenshots the routes the merged commit touched
   # and opens a needs-attention issue for serious UI problems. Never blocks or reverts anything.
@@ -506,6 +526,14 @@ jobs:
             Follow .agent-kit/prompts/reviewer-ui.md exactly for commit
             ${{ github.event.workflow_run.head_sha }} (deployed to staging).
           claude_args: --model ${{ fromJSON(inputs.models).review }} --max-turns 60 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
+      - name: Report a failure (timeout, turn limit, usage limit, API error)
+        if: failure() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --label needs-attention --title "La revisión de UI del agente falló" \
+            --body "La ejecución falló antes de terminar: $RUN_URL."
 
   # Weekly: non-AI audit tools first, then the radar, then at most the day's proposal cap.
   audit:
@@ -579,6 +607,14 @@ jobs:
             ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
             New proposals you may still open today: ${{ steps.cap.outputs.left }}.
           claude_args: --model ${{ fromJSON(inputs.models).spec }} --max-turns 80 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
+      - name: Report a failure (timeout, turn limit, usage limit, API error)
+        if: failure() && steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --label needs-attention --title "La auditoría semanal del agente falló" \
+            --body "La ejecución falló antes de terminar: $RUN_URL."
 
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:
