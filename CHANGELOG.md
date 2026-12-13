@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v1.0.3 — 2026-12-12
+Bump `uses:` and `kit_sha` together.
+- Every job strips spaces and line breaks from `CLAUDE_CODE_OAUTH_TOKEN` before using it
+  (`scripts/clean-token.sh`) and warns when it had them: a token copied from a terminal often
+  carries a line break, and the API then rejects every run in milliseconds.
+- Failure reports (and the implementer's crash issue) add the reason: the API error message
+  (usage limit, invalid token…) or the result type (turn limit…), one line, never the
+  conversation (`scripts/claude-error.sh`).
+
 ## v1.0.2 — 2026-12-12
 Bump `uses:` and `kit_sha` together.
 - `propose`, `review`, `ui-review` and `audit` report a failed run (timeout, turn limit, usage

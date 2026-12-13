@@ -209,6 +209,16 @@ for name in ("propose", "review", "ui-review", "audit"):
     check(f"{name}: reports a failure with the run link and needs-attention",
           len(rep) == 1 and "RUN_URL" in rep[0].get("env", {}) and "github.run_id" in rep[0]["env"]["RUN_URL"]
           and "needs-attention" in rep[0]["run"] and rep is not None and steps[name][-1] is rep[0])
+# ---- v1.0.3: cleaned token and the failure reason
+for n, st in allc:
+    check(f"{n}/{st.get('name', '?')}: uses the cleaned token", st["with"].get("claude_code_oauth_token") == "${{ env.CLAUDE_TOKEN }}")
+for name in {n for n, _ in allc}:
+    idx_c = next((i for i, st in enumerate(steps[name]) if "clean-token.sh" in str(st.get("run", ""))), None)
+    idx_f = next(i for i, st in enumerate(steps[name]) if str(st.get("uses", "")).startswith("anthropics/claude-code-action"))
+    check(f"{name}: cleans the token before Claude", idx_c is not None and idx_c < idx_f)
+for name in ("propose", "review", "ui-review", "audit", "implement"):
+    rep = [st for st in steps[name] if "failure()" in str(st.get("if", ""))]
+    check(f"{name}: failure report says why", len(rep) == 1 and "claude-error.sh" in rep[0]["run"] and "$why" in rep[0]["run"])
 
 if failures:
     sys.exit(f"{len(failures)} failed")

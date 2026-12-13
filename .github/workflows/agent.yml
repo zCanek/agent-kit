@@ -170,6 +170,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - id: auth
         env:
           APPROVER: ${{ inputs.approver }}
@@ -202,7 +206,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -217,8 +221,9 @@ jobs:
           N: ${{ github.event.issue.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
           gh issue comment "$N" --repo "$GITHUB_REPOSITORY" \
-            --body "El agente falló al escribir o corregir la propuesta: $RUN_URL. Reintenta con Re-run en esa ejecución o vuelve a poner la etiqueta."
+            --body "El agente falló al escribir o corregir la propuesta: $RUN_URL.$why Reintenta con Re-run en esa ejecución o vuelve a poner la etiqueta."
           gh issue edit "$N" --repo "$GITHUB_REPOSITORY" --add-label needs-attention
 
   # Builds the next approved item: a bug (B-<n>), a small proposal (S) or a full one (M/L).
@@ -256,6 +261,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - id: pick
         name: Pick the next approved work (no Claude run when idle)
         env:
@@ -292,7 +301,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GATES: ${{ inputs.gates }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -315,7 +324,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GATES: ${{ inputs.gates }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/implementer-build.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
@@ -327,7 +336,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GATES: ${{ inputs.gates }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/implementer-small.md exactly. The proposal is ${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
@@ -339,7 +348,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GATES: ${{ inputs.gates }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/bug.md exactly. The bug is issue #${{ steps.pick.outputs.ref }} (id ${{ steps.pick.outputs.id }}).
@@ -359,8 +368,9 @@ jobs:
           ID: ${{ steps.pick.outputs.id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
           gh issue create --label needs-attention --title "El agente falló en $ID" \
-            --body "La ejecución del implementador falló antes de terminar: $RUN_URL. Si existe la rama agent/$ID, bórrala para reintentar."
+            --body "La ejecución del implementador falló antes de terminar: $RUN_URL.$why Si existe la rama agent/$ID, bórrala para reintentar."
 
   # Reviews agent/* PRs (and merges them when every review passed and CI is green) and
   # claude/* PRs (review only: a person merges those).
@@ -391,6 +401,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - name: Discard any verdict committed in the PR
         run: rm -f review-verdict.json security-verdict.json
       - id: paths
@@ -406,7 +420,7 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           UI_PATHS: ${{ inputs.ui_paths }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -419,7 +433,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -462,8 +476,9 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
-            --body "La revisión del agente falló antes de terminar: $RUN_URL. El PR no se fusiona; reintenta con Re-run en esa ejecución."
+            --body "La revisión del agente falló antes de terminar: $RUN_URL.$why El PR no se fusiona; reintenta con Re-run en esa ejecución."
           gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label needs-attention
 
   # After the caller's staging deploy succeeds: screenshots the routes the merged commit touched
@@ -491,6 +506,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - id: paths
         env:
           SHA: ${{ github.event.workflow_run.head_sha }}
@@ -519,7 +538,7 @@ jobs:
           STAGING_BASIC_AUTH: ${{ secrets.STAGING_BASIC_AUTH }}
           UI_PATHS: ${{ inputs.ui_paths }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -532,8 +551,9 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
           gh issue create --repo "$GITHUB_REPOSITORY" --label needs-attention --title "La revisión de UI del agente falló" \
-            --body "La ejecución falló antes de terminar: $RUN_URL."
+            --body "La ejecución falló antes de terminar: $RUN_URL.$why"
 
   # Weekly: non-AI audit tools first, then the radar, then at most the day's proposal cap.
   audit:
@@ -562,6 +582,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - uses: actions/setup-node@v4
         if: inputs.node_version_file != ''
         with:
@@ -599,7 +623,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
@@ -613,8 +637,9 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
           gh issue create --repo "$GITHUB_REPOSITORY" --label needs-attention --title "La auditoría semanal del agente falló" \
-            --body "La ejecución falló antes de terminar: $RUN_URL."
+            --body "La ejecución falló antes de terminar: $RUN_URL.$why"
 
   # Fallback daily summary as an issue, for when Duet cannot read GitHub.
   digest:
@@ -640,6 +665,10 @@ jobs:
           ref: ${{ inputs.kit_sha }}
           path: .agent-kit
       - run: echo ".agent-kit/" >> .git/info/exclude
+      - name: Clean the Claude token (a terminal copy adds line breaks)
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: bash .agent-kit/scripts/clean-token.sh
       - name: Weekly usage (Mondays)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -654,7 +683,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
           allowed_bots: ${{ inputs.agent_bot }}
           prompt: Follow .agent-kit/prompts/digest.md exactly. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
