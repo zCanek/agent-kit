@@ -65,6 +65,11 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
    - The caller's `uses:` SHA equals `kit_sha`: the `kit-sha` check passed on the `agent-setup` PR.
    - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (ask a contributor to
      comment it on a test proposal PR, check the run decided `ignore`).
+   - Drill: Duet aprueba solo cuando el aprobador se lo pide (with `AGENT_ENABLED=false`): ask
+     Duet to comment `/aprobar` on a test proposal PR, read the comment with
+     `gh api repos/<repo>/issues/comments/<id> --jq '.user.login, .performed_via_github_app.slug'`.
+     If the author is the approver and there is an app slug, put that slug in `approval_apps`;
+     if there is no slug, Duet cannot be told apart from the approver: say so and leave `[]`.
    - Drill: un tag sin firma es rechazado por el servidor (only if `release.yml` was
      installed: push `prod-<now>` unsigned, check the deploy job failed at the server).
 9. **Baseline.** Write the initial diagnosis to `docs/agent/backlog.md` (one line per finding,
@@ -76,6 +81,7 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
 | --- | --- |
 | `{{KIT_SHA}}` | Commit SHA (40 hex) of the kit tag. Same value in `uses:` and `kit_sha`. |
 | `{{KIT_TAG}}` | That tag, e.g. `v1.0.0` (a comment, read by Renovate). |
+| `{{APPROVAL_APPS}}` | JSON array of app slugs that may post the approver's `/aprobar` (the app Duet comments through, found with the Duet drill); `[]` until then. Never the agent's app. |
 | `{{CONTRIBUTORS}}` | JSON array of GitHub logins, e.g. `["octocat"]`; `[]` if none. |
 | `{{NODE_VERSION_FILE}}` | e.g. `.nvmrc` or `web/.nvmrc`; empty for no Node. |
 | `{{PYTHON_VERSION}}` | e.g. `3.12`; empty for no Python. |

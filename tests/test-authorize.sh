@@ -56,4 +56,13 @@ comment "$T/15" the-approver "/aprobar" '["bug"]' true
 out=$(run issue_comment "$T/15"); check "/aprobar on a PR labeled bug -> ignore" 0 $? ignore "$out"
 comment "$T/16" the-approver "/aprobar" '["proposal"]' false
 out=$(run issue_comment "$T/16"); check "/aprobar on an issue labeled proposal -> ignore" 0 $? ignore "$out"
+comment "$T/17" the-approver "/aprobar" '["proposal"]' true claude
+out=$(bash "$SCRIPT" issue_comment "$T/17" "$APPROVER" "$CONTRIB" '["claude"]' acme-agent[bot]); check "approver /aprobar via an allowed app -> approve" 0 $? approve "$out"
+comment "$T/18" the-approver "/aprobar" '["proposal"]' true other-app
+out=$(bash "$SCRIPT" issue_comment "$T/18" "$APPROVER" "$CONTRIB" '["claude"]' acme-agent[bot]); check "approver /aprobar via a different app -> ignore" 0 $? ignore "$out"
+comment "$T/19" the-approver "/aprobar" '["proposal"]' true acme-agent
+out=$(bash "$SCRIPT" issue_comment "$T/19" "$APPROVER" "$CONTRIB" '["acme-agent"]' acme-agent[bot]); check "the agent's own app never approves, even if listed" 0 $? ignore "$out"
+comment "$T/20" a-contributor "/aprobar" '["proposal"]' true claude
+out=$(bash "$SCRIPT" issue_comment "$T/20" "$APPROVER" "$CONTRIB" '["claude"]' acme-agent[bot]); check "allowed app for a non-approver -> ignore" 0 $? ignore "$out"
+out=$(bash "$SCRIPT" issue_comment "$T/1" "$APPROVER" "$CONTRIB" '' ''); check "empty approval apps: typed /aprobar still approves" 0 $? approve "$out"
 finish

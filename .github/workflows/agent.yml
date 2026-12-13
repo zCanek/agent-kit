@@ -16,6 +16,12 @@ on:
         description: GitHub login whose `/aprobar` approves proposals and bugs.
         type: string
         required: true
+      approval_apps:
+        description: >-
+          JSON array of GitHub App slugs that may post the approver's `/aprobar` for them (e.g.
+          the app Duet comments through). Never the agent's own app. Default: only typed by hand.
+        type: string
+        default: "[]"
       contributors:
         description: JSON array of logins that may correct proposals and request ideas or bugs.
         type: string
@@ -119,7 +125,9 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS")" >> "$GITHUB_OUTPUT"
+          APPROVAL_APPS: ${{ inputs.approval_apps }}
+          AGENT_BOT: ${{ inputs.agent_bot }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$APPROVAL_APPS" "$AGENT_BOT")" >> "$GITHUB_OUTPUT"
       - name: Merge the approved proposal (this merge starts the implementer)
         if: steps.auth.outputs.decision == 'approve' && github.event.issue.pull_request
         env:
@@ -178,7 +186,9 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS")" >> "$GITHUB_OUTPUT"
+          APPROVAL_APPS: ${{ inputs.approval_apps }}
+          AGENT_BOT: ${{ inputs.agent_bot }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$APPROVAL_APPS" "$AGENT_BOT")" >> "$GITHUB_OUTPUT"
       # Only an explicit request (a label) from a person gets an answer; comments are ignored
       # silently, and bots are never answered, so the agent cannot loop on its own comments.
       - name: Refuse a request from someone not allowed

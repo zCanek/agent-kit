@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v1.0.4 — 2026-12-12
+Bump `uses:` and `kit_sha` together.
+- New input `approval_apps` (default `[]`): GitHub App slugs that may post the approver's
+  `/aprobar` for them, so Duet can approve proposals and bugs when asked in the chat. Only on
+  the approver's own account, never the agent's own app; any other app is still ignored.
+  Production is unchanged: only a signed `prod-*` tag deploys.
+- `docs/duet-rules.md`: rule 1 lets Duet comment `/aprobar` only when asked in the chat.
+- `instalar`: placeholder `{{APPROVAL_APPS}}` and a Duet drill that finds the app slug.
+
 ## v1.0.3 — 2026-12-12
 Bump `uses:` and `kit_sha` together.
 - Every job strips spaces and line breaks from `CLAUDE_CODE_OAUTH_TOKEN` before using it

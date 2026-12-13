@@ -6,8 +6,9 @@ a person decides what gets built and what reaches production.
 
 ## Two human approvals per change
 1. **What to build.** The approver comments `/aprobar` on a proposal PR (`proposal` label) or
-   on a bug issue (`bug` label). Only the approver's own comment counts: a comment written by
-   an app or integration (Duet, a bot) is ignored, and so is anyone else's. The agent then
+   on a bug issue (`bug` label). Only the approver's comment counts: typed by them, or posted
+   for them by an app listed in `approval_apps` (Duet, when they ask it in the chat). Any other
+   app, the agent itself and anyone else are ignored. The agent then
    merges the proposal exactly as approved (only proposal files, nothing pushed after the
    `/aprobar`) or adds `bug-approved` to the bug; a `bug-approved` label added by anyone else
    does not count.

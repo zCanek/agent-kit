@@ -9,8 +9,9 @@ person deciding only what gets built and what reaches production.
 
 ## Decision
 Adopt `zCanek/agent-kit` {{KIT_TAG}}, pinned by commit SHA in `.github/workflows/agent.yml`.
-- Two human approvals per change: `/aprobar` on the proposal (or bug), and a production tag
-  signed with the approver's SSH key, verified by the server before deploying.
+- Two approvals per change: `/aprobar` on the proposal (or bug), by the approver or by Duet
+  when the approver asks it (`approval_apps`), and a production tag signed with the approver's
+  SSH key, verified by the server before deploying. Only the tag reaches production.
 - The agent acts as this company's GitHub App (Contents, Pull requests, Issues, Commit
   statuses; never Actions, Workflows or Administration) and runs on this company's Claude
   subscription token.
