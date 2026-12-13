@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v2.1.5 — 2026-12-13
+Bump `uses:` and `kit_sha`.
+- The branch check added in v2.1.3 failed every implementer run, even when the PR was open:
+  claude-code-action removes git's credentials when it ends, so `git ls-remote` could not read
+  the remote. It asks the GitHub API with the agent's token now.
+
 ## v2.1.4 — 2026-12-13
 Bump `uses:` and `kit_sha`.
 - The implementer never got its task (since v2.0.0): its three prompts were plain YAML scalars,

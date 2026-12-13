@@ -239,8 +239,9 @@ for st in claude:
     check(f"implement/{st.get('name')}: restrict_untrusted_prs off", st["with"].get("restrict_untrusted_prs") == "false")
 check("only the implementer turns restrict_untrusted_prs off",
       all("restrict_untrusted_prs" not in dump[n] for n in jobs if n != "implement"))
-chk = [st for st in steps["implement"] if "git ls-remote --heads origin" in str(st.get("run", ""))]
-check("implement: no branch after Claude is a failure", len(chk) == 1 and "exit 1" in chk[0]["run"])
+chk = [st for st in steps["implement"] if "branches/agent/$ID" in str(st.get("run", ""))]
+check("implement: no branch after Claude is a failure", len(chk) == 1 and "exit 1" in chk[0]["run"]
+      and "git ls-remote" not in chk[0]["run"] and chk[0].get("env", {}).get("GH_TOKEN") == "${{ steps.app.outputs.token }}")
 # ---- v2.1.4: a plain YAML scalar ends at " #": every Claude prompt must reach the action whole
 for job_name, job in jobs.items():
     for st in job.get("steps", []):

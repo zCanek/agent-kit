@@ -355,9 +355,11 @@ jobs:
       - name: Check the agent produced its branch (a silent no-op is a failure)
         if: steps.pick.outputs.lane != ''
         env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           ID: ${{ steps.pick.outputs.id }}
         run: |
-          if [[ -z "$(git ls-remote --heads origin "agent/$ID")" ]]; then
+          # gh, not git: claude-code-action removes git's credentials when it ends.
+          if ! gh api "repos/$GITHUB_REPOSITORY/branches/agent/$ID" --silent 2>/dev/null; then
             echo "::error::Claude finished without pushing agent/$ID"; exit 1
           fi
       - name: Label the agent PR (one change at a time does not depend on the model)
