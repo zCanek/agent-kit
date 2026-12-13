@@ -16,10 +16,10 @@ on:
         description: GitHub login whose `/aprobar` approves proposals and bugs.
         type: string
         required: true
-      duet_bot:
+      duet_app:
         description: >-
-          Login of the bot Duet comments through (the Claude GitHub App, e.g. claude[bot]). Its
-          `/aprobar`, ideas and corrections count like the approver's. Empty: Duet cannot approve.
+          Slug of the GitHub App Duet comments through (`claude`). Duet posts with the approver's
+          own account marked "via Claude"; with this set, that `/aprobar` counts. Empty: only typed.
         type: string
         default: ""
       contributors:
@@ -101,7 +101,7 @@ env:
   TZ: America/Mexico_City
 
 jobs:
-  # `/aprobar` on an issue with a proposal, from the approver (typed) or Duet's bot: labels the
+  # `/aprobar` on an issue with a proposal, from the approver (typed or via Duet): labels the
   # issue `approved`, which starts the implementer. Only if the proposal was not edited after it.
   approve:
     if: >-
@@ -127,8 +127,8 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-          DUET_BOT: ${{ inputs.duet_bot }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_BOT")" >> "$GITHUB_OUTPUT"
+          DUET_APP: ${{ inputs.duet_app }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_APP")" >> "$GITHUB_OUTPUT"
       - name: Approve (the `approved` label starts the implementer)
         if: steps.auth.outputs.decision == 'approve'
         env:
@@ -182,8 +182,8 @@ jobs:
         env:
           APPROVER: ${{ inputs.approver }}
           CONTRIBUTORS: ${{ inputs.contributors }}
-          DUET_BOT: ${{ inputs.duet_bot }}
-        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_BOT")" >> "$GITHUB_OUTPUT"
+          DUET_APP: ${{ inputs.duet_app }}
+        run: echo "decision=$(bash .agent-kit/scripts/authorize.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$APPROVER" "$CONTRIBUTORS" "$DUET_APP")" >> "$GITHUB_OUTPUT"
       # Only an explicit request (a label) from a person gets an answer; comments are ignored
       # silently, and bots are never answered, so the agent cannot loop on its own comments.
       - name: Refuse a request from someone not allowed
@@ -193,7 +193,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           N: ${{ github.event.issue.number }}
-        run: gh issue comment "$N" --body "Solo el aprobador, los colaboradores configurados o Duet pueden pedir trabajo al agente en este repo."
+        run: gh issue comment "$N" --body "Solo el aprobador o los colaboradores configurados pueden pedir trabajo al agente en este repo."
       - name: Write or revise the proposal
         if: steps.auth.outputs.decision == 'request' || steps.auth.outputs.decision == 'correct'
         uses: anthropics/claude-code-action@v1
@@ -202,7 +202,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-propose/SKILL.md for issue
             #${{ github.event.issue.number }}: case
@@ -291,7 +291,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-spec/SKILL.md.
             Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md, size ${{ steps.pick.outputs.size }}.
@@ -314,7 +314,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-build/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 150 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Implement a small proposal (small lane)
@@ -326,7 +326,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-implement-small/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved proposal in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Fix an approved bug (bug lane)
@@ -338,7 +338,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-fix-bug/SKILL.md. Issue #${{ steps.pick.outputs.n }}, id ${{ steps.pick.outputs.id }}, approved diagnosis in ${{ runner.temp }}/proposal.md.
           claude_args: --model ${{ fromJSON(inputs.models).build }} --max-turns 120 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}
       - name: Label the agent PR (one change at a time does not depend on the model)
@@ -412,7 +412,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-review/SKILL.md for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/review-verdict.json.
@@ -425,7 +425,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-review-security/SKILL.md for PR #${{ github.event.pull_request.number }}.
             Write the verdict to ${{ runner.temp }}/security-verdict.json.
@@ -530,7 +530,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-review-ui/SKILL.md for commit
             ${{ github.event.workflow_run.head_sha }} (deployed to staging).
@@ -611,7 +611,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: >-
             Use the skill .agent-kit/plugins/agent-kit/skills/agent-audit/SKILL.md. Tool results
             are in ${{ runner.temp }}/audit/, the radar (if any) in ${{ runner.temp }}/radar.md.
@@ -670,6 +670,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ env.CLAUDE_TOKEN }}
           github_token: ${{ steps.app.outputs.token }}
-          allowed_bots: ${{ inputs.agent_bot }},${{ inputs.duet_bot }}
+          allowed_bots: ${{ inputs.agent_bot }}
           prompt: Use the skill .agent-kit/plugins/agent-kit/skills/agent-digest/SKILL.md. Weekly usage, if any, is in ${{ runner.temp }}/usage.md.
           claude_args: --model ${{ fromJSON(inputs.models).digest }} --max-turns 20 --allowedTools "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,TodoWrite,Skill" --add-dir ${{ runner.temp }}

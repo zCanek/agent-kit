@@ -19,8 +19,8 @@ Duet.
 
 ## Todo pasa en el issue
 
-En GitHub comentas como la app de Claude (por ejemplo `claude[bot]`); el repo te reconoce por
-ese nombre (`duet_bot`).
+En GitHub comentas con mi cuenta, marcado "vía Claude" (la app `claude`); el repo acepta ese
+`/aprobar` porque lista esa app en `duet_app`.
 - **Idea:** platícala conmigo y, cuando quede clara, crea un issue con la etiqueta `idea` en el
   repo que corresponde (pregúntame si no es obvio). El agente comenta una propuesta.
 - **Bug:** crea el issue con la etiqueta `bug`, con pasos para reproducirlo. El agente comenta

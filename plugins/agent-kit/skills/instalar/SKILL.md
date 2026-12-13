@@ -65,10 +65,11 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
    - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (on a test `idea`
      issue that already has the agent's proposal: ask another account to comment it, check the
      run decided `ignore` and the issue did not get `approved`).
-   - Drill: Duet's bot name. Ask Duet for any comment on the test issue, then
-     `gh api repos/<repo>/issues/<n>/comments --jq '.[-1].user.login'`. Put that login in
-     `duet_bot` (it must differ from the agent's bot) and open a one-line PR if it differs from
-     what you filled. Then ask Duet to comment `/aprobar` there: the issue must get `approved`.
+   - Drill: Duet aprueba. Ask Duet to comment `/aprobar` on the test issue, then
+     `gh api repos/<repo>/issues/<n>/comments --jq '.[-1] | .user.login, .performed_via_github_app.slug'`.
+     The author must be the approver; put the app slug (usually `claude`) in `duet_app` with a
+     one-line PR if it differs from what you filled, and have Duet comment `/aprobar` again:
+     the issue must get `approved`.
    - Drill: un tag sin firma es rechazado por el servidor (only if `release.yml` was
      installed: push `prod-<now>` unsigned, check the deploy job failed at the server).
 9. **Baseline.** Write the initial diagnosis to `docs/agent/backlog.md` (one line per finding,
@@ -80,7 +81,7 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
 | --- | --- |
 | `{{KIT_SHA}}` | Commit SHA (40 hex) of the kit tag. Same value in `uses:` and `kit_sha`. |
 | `{{KIT_TAG}}` | That tag, e.g. `v1.0.0` (a comment, read by Renovate). |
-| `{{DUET_BOT}}` | Login of the bot Duet comments through (the Claude GitHub App), usually `claude[bot]`; confirmed by the Duet drill. Empty if the repo does not use Duet. |
+| `{{DUET_APP}}` | Slug of the GitHub App Duet comments through, usually `claude` (Duet posts with the approver's account, marked "via Claude"); confirmed by the Duet drill. Empty if the repo does not use Duet. |
 | `{{CONTRIBUTORS}}` | JSON array of GitHub logins, e.g. `["octocat"]`; `[]` if none. |
 | `{{NODE_VERSION_FILE}}` | e.g. `.nvmrc` or `web/.nvmrc`; empty for no Node. |
 | `{{PYTHON_VERSION}}` | e.g. `3.12`; empty for no Python. |

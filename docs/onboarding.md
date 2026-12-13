@@ -50,5 +50,5 @@ you first. Duet is for the morning summary and conversation (`duet-rules.md`).
 
 ## 8. Drills (the skill runs them with you)
 - Un `/aprobar` de una cuenta que no es el aprobador se ignora.
-- El nombre del bot de Duet (`duet_bot`), y un `/aprobar` de Duet aprueba.
+- La app de Duet (`duet_app`, normalmente `claude`), y un `/aprobar` de Duet aprueba.
 - Un tag sin firma es rechazado por el servidor.

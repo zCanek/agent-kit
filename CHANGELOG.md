@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v2.1.0 — 2026-12-12
+Bump `uses:` and `kit_sha` together; rename the input.
+- Duet is recognized by its **app**, not a bot login: it comments with the approver's own
+  account marked "via Claude" (`performed_via_github_app.slug == "claude"`). Input `duet_bot`
+  becomes `duet_app` (e.g. `claude`); a `/aprobar` from the approver's account counts when it is
+  typed or posted through that app. Comments by the Claude app's own bot do not count.
+
 ## v2.0.0 — 2026-12-12
 The whole cycle now lives on one issue, and Duet can approve. Breaking: see "Migrating".
 - **Proposals are a comment on the issue**, not a PR. `idea` or `bug` → the agent comments a

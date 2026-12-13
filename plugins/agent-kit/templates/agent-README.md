@@ -21,9 +21,11 @@ a person decides what gets built and what reaches production.
 To reject a proposal, close the issue as **not planned**; the agent will not propose it again.
 
 ## Who counts
-- `/aprobar`: the approver typing it, or Duet's bot (`duet_bot` in the workflow, the Claude
-  GitHub App Duet comments through). Never the agent itself, never anyone else.
-- Ideas, bugs and corrections: the approver, the contributors listed in the workflow, and Duet.
+- `/aprobar`: from the approver's account, typed by hand or posted by Duet when they ask it
+  (Duet comments with their account, marked "via Claude": `duet_app` in the workflow). Never
+  the agent itself, never anyone else.
+- Ideas, bugs and corrections: the approver (also through Duet) and the contributors listed in
+  the workflow.
 - Production: only the approver's signing key. Duet never has it.
 
 ## Lanes

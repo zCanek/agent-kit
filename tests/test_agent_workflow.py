@@ -74,9 +74,9 @@ check("approve: labels the issue approved and drops proposal", "--add-label appr
 check("approve: refuses a proposal edited after the /aprobar",
       "proposal-comment.sh" in ap and "comment.created_at" in ap and "updated_at" in ap)
 check("approve: only on issues", "!github.event.issue.pull_request" in str(jobs["approve"]["if"]))
-check("approve and propose: Duet's bot passed to authorize.sh",
-      all("inputs.duet_bot" in dump[n] for n in ("approve", "propose")))
-check("input duet_bot declared, approval_apps gone", "duet_bot" in call["inputs"] and "approval_apps" not in call["inputs"])
+check("approve and propose: Duet's app passed to authorize.sh",
+      all("inputs.duet_app" in dump[n] for n in ("approve", "propose")))
+check("input duet_app declared, no duet_bot or approval_apps", "duet_app" in call["inputs"] and "duet_bot" not in text and "approval_apps" not in call["inputs"])
 check("approve: acts only on decision approve", "decision == 'approve'" in ap)
 pr = dump.get("propose", "")
 check("propose: no daily cap", "proposal-cap" not in text)
@@ -140,7 +140,7 @@ sec = next((st for st in rcl if "agent-review-security" in st["with"]["prompt"])
 check("review: security only when enabled and paths match",
       "inputs.security_review_enabled == 'true'" in str(sec.get("if", "")) and "steps.paths.outputs.security == 'true'" in str(sec.get("if", "")))
 check("review: allowed_bots from inputs.agent_bot",
-      all(st["with"].get("allowed_bots") == "${{ inputs.agent_bot }},${{ inputs.duet_bot }}" for st in rcl))
+      all(st["with"].get("allowed_bots") == "${{ inputs.agent_bot }}" for st in rcl))
 check("review: verdicts in RUNNER_TEMP", "RUNNER_TEMP" in rvd and "review-verdict.json" in rvd and "security-verdict.json" in rvd)
 merge = next((st for st in rvs if "gh pr merge" in str(st.get("run", ""))), {})
 mrun = str(merge.get("run", ""))
@@ -190,7 +190,7 @@ check("digest: job may read Actions runs", dg.get("permissions", {}).get("action
 allc = [(n, st) for n in jobs for st in steps[n] if str(st.get("uses", "")).startswith("anthropics/claude-code-action")]
 for n, st in allc:
     w = st.get("with", {})
-    check(f"{n}/{st.get('name', '?')}: allowed_bots are the agent and Duet's bot", w.get("allowed_bots") == "${{ inputs.agent_bot }},${{ inputs.duet_bot }}")
+    check(f"{n}/{st.get('name', '?')}: allowed_bots is the agent bot", w.get("allowed_bots") == "${{ inputs.agent_bot }}")
     check(f"{n}/{st.get('name', '?')}: explicit tool policy and RUNNER_TEMP (I8)",
           "--allowedTools" in w.get("claude_args", "") and "--add-dir ${{ runner.temp }}" in w.get("claude_args", ""))
 imif = str(jobs["implement"].get("if", ""))
