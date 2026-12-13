@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v2.1.2 — 2026-12-13
+Bump `uses:` and `kit_sha` (the caller already grants `actions: read`).
+- The merge still waited until timeout: `gh pr checks` also reads each check's workflow name,
+  which needs `actions: read`; the review job now asks for it.
+- `wait-checks.sh` prints why `gh pr checks` failed instead of waiting in silence.
+
 ## v2.1.1 — 2026-12-12
 Bump `uses:` and `kit_sha`, and add to the caller's `permissions:` `checks: read`,
 `statuses: read` and `pull-requests: read`.

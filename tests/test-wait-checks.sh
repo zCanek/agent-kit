@@ -49,4 +49,9 @@ SEQ=$(mktemp -d); echo "HTTP 502: Bad Gateway" > "$SEQ/1.json"; export SEQ
 TIMEOUT=0 run; check "gh error, nothing required -> 2, never pass" 2 $?
 
 PATH="$BIN:$PATH" bash "$SCRIPT" >/dev/null 2>&1; check "missing arguments -> 64" 64 $?
+BIN2=$(mktemp -d)
+fakebin "$BIN2" gh 'echo "GraphQL: Resource not accessible by integration" >&2; exit 1'
+err=$(PATH="$BIN2:$PATH" INTERVAL=0 TIMEOUT=0 bash "$SCRIPT" 7 --exclude-workflow agent 2>&1 >/dev/null); rc=$?
+check "gh error -> timeout, never pass" 2 "$rc"
+if [[ "$err" == *"Resource not accessible by integration"* ]]; then check "gh error is printed, not swallowed" 0 0; else check "gh error is printed, not swallowed" 0 1; fi
 finish

@@ -230,7 +230,8 @@ for name in ("propose", "review", "ui-review", "audit", "implement"):
 # ---- v2.1.1: wait-checks reads check runs with the Actions token (the app has no Checks permission)
 rvp = jobs["review"].get("permissions", {})
 check("review: job may read checks, statuses and PRs",
-      rvp.get("checks") == "read" and rvp.get("statuses") == "read" and rvp.get("pull-requests") == "read")
+      rvp.get("checks") == "read" and rvp.get("statuses") == "read" and rvp.get("pull-requests") == "read"
+      and rvp.get("actions") == "read")
 check("review: wait-checks runs with github.token",
       'GH_TOKEN="$CHECKS_TOKEN" bash .agent-kit/scripts/wait-checks.sh' in mrun and merge.get("env", {}).get("CHECKS_TOKEN") == "${{ github.token }}")
 if failures:

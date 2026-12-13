@@ -373,9 +373,10 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      checks: read          # wait-checks: the agent app has no Checks permission
+      checks: read          # wait-checks reads check runs (the agent app cannot)
       statuses: read
       pull-requests: read
+      actions: read         # gh pr checks also reads each check's workflow name
     concurrency:
       group: agent-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true

@@ -24,10 +24,15 @@ done
 req_json=$(printf '%s\n' "${required[@]+"${required[@]}"}" | jq -R . | jq -sc 'map(select(. != ""))')
 
 start=$(date +%s)
+errf=$(mktemp); trap 'rm -f "$errf"' EXIT
 while true; do
   # gh exits non-zero while checks are pending or when there are none; read its output instead.
-  json=$(gh pr checks "$pr" --json name,workflow,bucket 2>/dev/null || true)
-  [[ "$json" == \[* ]] || json='[]'
+  json=$(gh pr checks "$pr" --json name,workflow,bucket 2>"$errf" || true)
+  if [[ "$json" != \[* ]]; then
+    # Say why instead of waiting in silence (a missing permission looks exactly like "pending").
+    err=$(head -c 300 "$errf"); [[ "$err" != "${lasterr:-}" ]] && echo "gh pr checks failed: ${err:-no output}" >&2
+    lasterr=$err; json='[]'
+  fi
   verdict=$(jq -r --arg ex "$exclude" --argjson req "$req_json" '
     map(select(.workflow != $ex)) as $rest
     | if any($rest[]; .bucket == "fail" or .bucket == "cancel") then "fail"
