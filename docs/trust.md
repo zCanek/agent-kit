@@ -12,6 +12,8 @@ Tu repo fija el kit con el SHA de un commit. Un tag se puede mover a otro commit
 
 El workflow lee las skills y los scripts del commit fijado del kit, en la carpeta `.agent-kit/`. Nunca los lee de la rama que está trabajando. Un PR del agente no puede cambiar las reglas con las que se revisa.
 
+La revisión de interfaz usa Impeccable, un proyecto de terceros. El kit también lo fija por SHA, y su lanzador compara el binario que descarga con los checksums de ese commit.
+
 ## Solo tú apruebas
 
 Un `/aprobar` cuenta si sale de la cuenta del aprobador, escrito a mano o por medio de la app de `duet_app`. Si la propuesta cambió después del comentario, no cuenta. La etiqueta `approved` solo vale cuando la pone la app del agente.

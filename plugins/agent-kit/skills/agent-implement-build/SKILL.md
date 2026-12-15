@@ -19,4 +19,4 @@ feature's `spec.md`, `plan.md`, `tasks.md`.
 5. Open a PR into `main` with `.github/PULL_REQUEST_TEMPLATE/agent.md`, body starting with
    `Fixes #<n>`.
 
-Never merge, never push to `main`, never touch `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.
+Never merge, never push to `main`, never touch `.github/workflows/` (GitHub refuses the push), never touch the rest of `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.

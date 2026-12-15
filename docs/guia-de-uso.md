@@ -46,7 +46,7 @@ El agente abre un PR desde la rama `agent/P-<n>` para una idea o `agent/B-<n>` p
 
 Las compuertas son los comandos de calidad de tu repo: linters, tipos, pruebas y build.
 
-Cuando el PR se abre, otra sesión de Claude lo revisa y comenta los hallazgos. Si el PR toca rutas sensibles, corre además una revisión de seguridad. El PR se fusiona solo cuando las revisiones aprueban y todos los checks obligatorios pasan. El merge cierra el issue e inicia el siguiente trabajo aprobado.
+Cuando el PR se abre, otra sesión de Claude lo revisa y comenta los hallazgos. Comprueba los criterios de aceptación y las reglas del repo, y busca bugs con `/code-review`. Si el PR toca rutas sensibles, corre además `/security-review`. Si tu repo tiene staging, el agente revisa las pantallas después del merge con el detector de [Impeccable](https://github.com/pbakaus/impeccable), y abre un issue solo si encuentra algo grave. El PR se fusiona solo cuando las revisiones aprueban y todos los checks obligatorios pasan. El merge cierra el issue e inicia el siguiente trabajo aprobado.
 
 ## Atender lo que el agente te devuelve
 

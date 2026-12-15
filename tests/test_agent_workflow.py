@@ -258,5 +258,18 @@ for job_name in ("propose", "audit"):
     check(f"{job_name}: prompt names the approver", any("${{ inputs.approver }}" in pr for pr in prs))
 skill = (ROOT / "plugins/agent-kit/skills/agent-propose/SKILL.md").read_text()
 check("proposal format mentions the approver", "@<approver>: para aprobar" in skill)
+# ---- v2.2.0: code-review in the base review, pinned Impeccable in the UI review, Spec Kit guard
+imp = [st for st in steps["ui-review"] if st.get("with", {}).get("repository") == "pbakaus/impeccable"]
+check("ui-review: Impeccable comes from a pinned commit",
+      len(imp) == 1 and re.fullmatch(r"[0-9a-f]{40}", str(imp[0]["with"].get("ref"))) is not None)
+check("no Claude step installs plugins from a branch",
+      not any(k in st.get("with", {}) for j in steps for st in steps[j] for k in ("plugins", "plugin_marketplaces")))
+ui_skill = (ROOT / "plugins/agent-kit/skills/agent-review-ui/SKILL.md").read_text()
+check("ui-review: the skill uses the checkout path", len(imp) == 1 and imp[0]["with"]["path"] + "/.claude/skills/impeccable/" in ui_skill)
+pw = [str(st.get("run", "")) for st in steps["ui-review"] if "playwright" in str(st.get("run", ""))]
+check("ui-review: Playwright is pinned", len(pw) == 1 and re.search(r"playwright@\d+\.\d+\.\d+", pw[0]) is not None)
+names = [st.get("id") or st.get("name") for st in steps["implement"]]
+check("implement: Spec Kit guard runs before the full lane",
+      "speckit" in names and names.index("speckit") < names.index("Specify, plan, tasks, analyze (full lane)"))
 if failures:
     sys.exit(f"{len(failures)} failed")

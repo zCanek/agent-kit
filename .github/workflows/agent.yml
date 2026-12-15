@@ -282,6 +282,13 @@ jobs:
       - name: Install dependencies
         if: steps.pick.outputs.lane != '' && inputs.setup != ''
         run: ${{ inputs.setup }}
+      - id: speckit
+        name: Spec Kit skills are in the repo (full lane)
+        if: steps.pick.outputs.lane == 'full'
+        run: |
+          if ! compgen -G '.claude/skills/speckit-specify/SKILL.md' >/dev/null && ! compgen -G '.claude/commands/speckit*specify.md' >/dev/null; then
+            echo "::error::the full lane needs the speckit-* skills committed in .claude/skills"; exit 1
+          fi
       - name: Specify, plan, tasks, analyze (full lane)
         if: steps.pick.outputs.lane == 'full'
         uses: anthropics/claude-code-action@v1
@@ -376,9 +383,12 @@ jobs:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           ID: ${{ steps.pick.outputs.id }}
           N: ${{ steps.pick.outputs.n }}
+          SPECKIT: ${{ steps.speckit.outcome }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          why=$(bash .agent-kit/scripts/claude-error.sh); why=${why:+ Motivo: $why.}
+          why=$(bash .agent-kit/scripts/claude-error.sh)
+          if [[ "$SPECKIT" == failure ]]; then why="el repo no tiene las skills speckit-* en .claude/skills, y las propuestas M y L las necesitan"; fi
+          why=${why:+ Motivo: $why.}
           gh issue comment "$N" \
             --body "La ejecución del implementador falló antes de terminar: $RUN_URL.$why Si existe la rama agent/$ID, bórrala para reintentar."
           gh issue edit "$N" --add-label needs-attention
@@ -544,15 +554,31 @@ jobs:
       - name: Install dependencies
         if: steps.paths.outputs.ui == 'true' && inputs.setup != ''
         run: ${{ inputs.setup }}
+      # Design detector and rubric. Not a plugin install: those track a branch, this is a pinned
+      # commit, and its launcher verifies the engine binary against checksums in that commit.
+      - name: Impeccable (skill-v4.13.11)
+        if: steps.paths.outputs.ui == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: pbakaus/impeccable
+          ref: d1820ca390ed5b71e9368bedfff946e2848848dd
+          path: .agent-impeccable
+          sparse-checkout: .claude/skills/impeccable
+          persist-credentials: false
+      - run: echo ".agent-impeccable/" >> .git/info/exclude
       - name: Install Playwright chromium
         if: steps.paths.outputs.ui == 'true'
-        run: npx -y playwright install --with-deps chromium
+        run: |
+          npm install --silent --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" playwright@1.65.2
+          npm exec --prefix "$RUNNER_TEMP/playwright" -- playwright install --with-deps chromium
       - name: UI review on staging
         if: steps.paths.outputs.ui == 'true'
         uses: anthropics/claude-code-action@v1
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           STAGING_URL: ${{ inputs.staging_url }}
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/playwright
+          IMPECCABLE: ${{ github.workspace }}/.agent-impeccable/.claude/skills/impeccable/scripts/impeccable
           STAGING_BASIC_AUTH: ${{ secrets.STAGING_BASIC_AUTH }}
           UI_PATHS: ${{ inputs.ui_paths }}
         with:

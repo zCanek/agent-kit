@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## v2.2.0 — 2026-12-14
+Bump `uses:` and `kit_sha`. If you approve ideas of size M or L, check that
+`git ls-files .claude | grep speckit` prints something (see below).
+- **User docs in Spanish:** `docs/guia-de-uso.md`, `docs/referencia.md`,
+  `docs/problemas-frecuentes.md` and `docs/actualizar.md`; README, onboarding and trust rewritten.
+  `tests/test-docs.sh` fails when an input, default, label, variable, secret, job or link drifts.
+- **Base review looks for bugs with `/code-review`** (built into Claude Code) before it checks
+  the proposal and the constitution. Only a confirmed bug that the PR adds blocks the merge.
+- **UI review uses Impeccable's detector and rubric**, checked out at a pinned commit. The new
+  `scripts/ui-capture.mjs` takes the screenshots and runs the detector at 1440 and 390 px. If it
+  cannot capture a page, the reviewer opens an issue instead of reviewing from the source code.
+- **The full lane stops with a clear reason** when the repo has no `speckit-*` skills committed.
+  Before, Claude ran without them.
+- `/agent-kit:instalar` detects hosts that publish every merge to `main`, missing Spec Kit skills
+  and checks that do not run on every PR; puts CI changes in the install PR (the agent cannot
+  make them later); offers an update when the kit is already installed; and ends only after one
+  idea goes from issue to merged PR.
+
 ## v2.1.7 — 2026-12-13
 Bump `uses:` and `kit_sha`.
 - Every new proposal (from an `idea`, a `bug` or the weekly audit) ends with `@<approver>`, so

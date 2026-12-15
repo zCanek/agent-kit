@@ -64,6 +64,14 @@ Borra la rama solo si no necesitas lo que contiene. Al borrarla, GitHub cierra e
 2. Quita `needs-attention` del issue.
 3. Inicia la cola: `gh workflow run agent.yml -f job=implement`.
 
+## El agente dice que faltan las skills `speckit-*`
+
+Las propuestas de tamaño M y L necesitan Spec Kit dentro del repo. Tenerlo en tu computadora no basta.
+
+1. Agrega `.claude/skills/speckit-*` al repo en un PR. Si no las tienes, instálalas con [Spec Kit](https://github.com/github/spec-kit).
+2. Fusiona el PR.
+3. Quita `needs-attention` del issue e inicia la cola: `gh workflow run agent.yml -f job=implement`.
+
 ## El issue tiene `needs-approval`
 
 El agente se detuvo a propósito. Su comentario explica qué decisión necesita.

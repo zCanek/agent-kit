@@ -22,4 +22,4 @@ proposal.
    comment on the issue in Spanish, add `needs-approval` to it, and stop.
 7. Otherwise push the branch; part 2 continues on it.
 
-Never merge, never push to `main`, never touch `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.
+Never merge, never push to `main`, never touch `.github/workflows/` (GitHub refuses the push), never touch the rest of `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.

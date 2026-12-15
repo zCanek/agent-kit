@@ -21,4 +21,4 @@ are the spec.
 5. Write `docs/agent/state/B-<n>.md` with `status: done` and a one-line summary. Push.
 6. Open a PR into `main`, body starting with `Fixes #<n>`, then the cause, the fix and the test.
 
-Never merge, never push to `main`, never touch `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.
+Never merge, never push to `main`, never touch `.github/workflows/` (GitHub refuses the push), never touch the rest of `.github/`, deploy scripts or infrastructure unless the approved proposal says so, and never create or push `prod-*` tags.
