@@ -1,54 +1,76 @@
-# Onboarding: the human steps
+# Pasos manuales de la instalación
 
-The `instalar` skill writes the files and prints this list filled for your repo. Do these by
-hand; the skill verifies them afterwards.
+La skill `/agent-kit:instalar` escribe los archivos y te da esta lista con los valores de tu repo. Haz estos pasos tú. La skill los verifica cuando terminas.
 
-## 1. GitHub App (one per paying company, reused across its repos)
-- Create it under the account that owns the repos (Settings → Developer settings → GitHub
-  Apps). No webhook. Permissions, **read and write**: Contents, Pull requests, Issues, Commit
-  statuses. Nothing else: **never** Actions, Workflows or Administration.
-- Install it **only** on that company's repos.
-- Note the App ID and generate a private key.
+## 1. Crear la app de GitHub
 
-## 2. Claude token (one per paying account)
-On a machine logged into the paying Claude account: `claude setup-token`. For a second account
-on the same machine use its own config directory, e.g.
-`CLAUDE_CONFIG_DIR=~/.claude-work claude setup-token`.
+Necesitas una app por cada cuenta que paga. La misma app sirve para todos los repos de esa cuenta.
 
-## 3. Repository secrets
-`CLAUDE_CODE_OAUTH_TOKEN`, `AGENT_APP_ID`, `AGENT_APP_PRIVATE_KEY`; `STAGING_BASIC_AUTH`
-(`user:password`) if staging has basic auth; for production `PROD_SSH_KEY`, `VPS_HOST`,
-`VPS_KNOWN_HOSTS`.
+1. Entra con la cuenta dueña de los repos a **Settings > Developer settings > GitHub Apps > New GitHub App**.
+2. Desactiva **Webhook > Active**.
+3. Da permiso de lectura y escritura a **Contents**, **Issues**, **Pull requests** y **Commit statuses**. No agregues ningún otro permiso.
+4. Crea la app y anota el **App ID**.
+5. Genera una llave privada. GitHub descarga un archivo `.pem`.
+6. En **Install App**, instálala solo en los repos que va a trabajar.
 
-## 4. Repository variables
-| Variable | Value |
-| --- | --- |
-| `APPROVER_LOGIN` | GitHub login whose `/aprobar` counts |
-| `AGENT_ENABLED` | `true` to turn the agent on |
-| `DEPLOY_ENABLED` | `true` to let signed tags deploy production |
-| `AUDIT_ENABLED` | `true` for the weekly audit (off at first) |
-| `SECURITY_REVIEW_ENABLED` | on unless set to `false` |
-| `UI_REVIEW_ENABLED` | `true` once staging and `UI_PATHS` are set |
+No des permiso de Actions, Workflows ni Administration. Sin ellos, el agente no puede cambiar su propio workflow.
 
-## 5. Production signing (only if `release.yml` was installed)
-- On your machine: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_release -C release`
-  (with a passphrase). Keep it off every server and out of GitHub.
-- On the server, as root: write `/etc/<project>/allowed_signers` with one line,
-  `<your email> <contents of id_ed25519_release.pub>`, owned by root, mode 644.
-- The server's deploy script runs the kit's `verify-release.sh` before deploying, and the
-  forced-command key passes it only the tag name.
-- Release: `RELEASE_SIGNING_KEY=~/.ssh/id_ed25519_release bash scripts/release-sign.sh <repo>`
-  from a kit checkout. Rollback: the same with an older commit of `main`.
+## 2. Generar el token de Claude
 
-## 6. Renovate
-Dependency dashboard only (`dependencyDashboardApproval: true`); the kit block from
-`renovate-kit.json` keeps `uses:` and `kit_sha` in one PR.
+En una computadora con la sesión de la cuenta que paga, ejecuta:
 
-## 7. Notifications
-GitHub Mobile with notifications on for the approver account: that is how urgent items reach
-you first. Duet is for the morning summary and conversation (`duet-rules.md`).
+```
+claude setup-token
+```
 
-## 8. Drills (the skill runs them with you)
+Si usas dos cuentas en la misma computadora, da a cada una su carpeta: `CLAUDE_CONFIG_DIR=~/.claude-trabajo claude setup-token`.
+
+## 3. Guardar los secretos
+
+En el repo, abre **Settings > Secrets and variables > Actions > Secrets** y crea:
+
+- `CLAUDE_CODE_OAUTH_TOKEN`: el token del paso 2, en una sola línea.
+- `AGENT_APP_ID`: el App ID del paso 1.
+- `AGENT_APP_PRIVATE_KEY`: el contenido completo del archivo `.pem`.
+
+Si usas staging con contraseña o despliegue a producción, agrega los demás secretos de la [referencia](referencia.md#secretos-del-repositorio).
+
+Borra el archivo `.pem` de tu computadora después de guardarlo.
+
+## 4. Crear las variables
+
+En la pestaña **Variables** de la misma página, crea:
+
+- `APPROVER_LOGIN`: el usuario de GitHub que aprueba.
+- `AGENT_ENABLED`: `true`.
+
+El auditor empieza apagado. Para activarlo, crea `AUDIT_ENABLED` con el valor `true`. Las demás variables están en la [referencia](referencia.md#variables-del-repositorio).
+
+## 5. Activar los avisos
+
+1. Instala GitHub Mobile con la cuenta que aprueba.
+2. Activa las notificaciones push de menciones.
+3. Si usas Claude Duet, copia las [reglas de Duet](duet-rules.md) y crea su tarea recurrente.
+
+## 6. Instalar Renovate
+
+Este paso es opcional. Instala la [app de Renovate](https://github.com/apps/renovate) en el repo para recibir las versiones nuevas del kit. La configuración de `instalar` no abre ningún PR hasta que lo apruebas en el issue "Dependency Dashboard".
+
+## 7. Preparar la firma de producción
+
+Haz este paso solo si `instalar` agregó `release.yml`.
+
+1. En tu computadora, crea una llave con frase de paso: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_release -C release`. No la copies a ningún servidor ni a GitHub.
+2. En el servidor, como root, crea `/etc/<proyecto>/allowed_signers` con permisos `644` y una línea: `<tu correo> <contenido de id_ed25519_release.pub>`.
+3. Haz que el script de despliegue del servidor ejecute `verify-release.sh` del kit antes de desplegar.
+4. Crea la variable `DEPLOY_ENABLED` con el valor `true`.
+
+## 8. Probar los candados
+
+La skill hace estas pruebas contigo:
+
 - Un `/aprobar` de una cuenta que no es el aprobador se ignora.
-- La app de Duet (`duet_app`, normalmente `claude`), y un `/aprobar` de Duet aprueba.
-- Un tag sin firma es rechazado por el servidor.
+- Un `/aprobar` que Duet comenta a petición tuya aprueba la propuesta.
+- Un tag sin firma es rechazado por el servidor, si el repo despliega a producción.
+
+Cuando terminen, sigue con la [guía de uso](guia-de-uso.md).
