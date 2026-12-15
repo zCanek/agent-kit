@@ -46,17 +46,21 @@ En la pestaña **Variables** de la misma página, crea:
 
 El auditor empieza apagado. Para activarlo, crea `AUDIT_ENABLED` con el valor `true`. Las demás variables están en la [referencia](referencia.md#variables-del-repositorio).
 
-## 5. Activar los avisos
+## 5. Fusionar el PR de la instalación
+
+Revisa y fusiona el PR `agent-setup` que abrió la skill. GitHub lee de la rama principal los workflows que responden a issues, así que el agente no contesta antes de ese merge.
+
+## 6. Activar los avisos
 
 1. Instala GitHub Mobile con la cuenta que aprueba.
 2. Activa las notificaciones push de menciones.
 3. Si usas Claude Duet, copia las [reglas de Duet](duet-rules.md) y crea su tarea recurrente.
 
-## 6. Instalar Renovate
+## 7. Instalar Renovate
 
 Este paso es opcional. Instala la [app de Renovate](https://github.com/apps/renovate) en el repo para recibir las versiones nuevas del kit. La configuración de `instalar` no abre ningún PR hasta que lo apruebas en el issue "Dependency Dashboard".
 
-## 7. Preparar la firma de producción
+## 8. Preparar la firma de producción
 
 Haz este paso solo si `instalar` agregó `release.yml`.
 
@@ -65,12 +69,14 @@ Haz este paso solo si `instalar` agregó `release.yml`.
 3. Haz que el script de despliegue del servidor ejecute `verify-release.sh` del kit antes de desplegar.
 4. Crea la variable `DEPLOY_ENABLED` con el valor `true`.
 
-## 8. Probar los candados
+## 9. Probar el ciclo
 
-La skill hace estas pruebas contigo:
+La skill hace estas pruebas contigo, con una idea pequeña y real:
 
+- El agente comenta una propuesta que te menciona.
 - Un `/aprobar` de una cuenta que no es el aprobador se ignora.
 - Un `/aprobar` que Duet comenta a petición tuya aprueba la propuesta.
+- La propuesta aprobada termina en un PR fusionado y un issue cerrado, sin que nadie intervenga.
 - Un tag sin firma es rechazado por el servidor, si el repo despliega a producción.
 
 Cuando terminen, sigue con la [guía de uso](guia-de-uso.md).

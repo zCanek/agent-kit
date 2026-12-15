@@ -21,14 +21,26 @@ files you write are in English unless they are read in GitHub by people (labels,
 ## Where things are
 Templates: the `templates/` directory of this plugin (`${CLAUDE_PLUGIN_ROOT}/templates/`, i.e.
 `../../templates/` from this file). Kit docs: `https://github.com/zCanek/agent-kit/tree/main/docs`.
-Kit version: the newest tag, `gh api repos/zCanek/agent-kit/tags --jq '.[0].name'`, and its
-commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characters).
+Kit version: the newest tag, `gh api repos/zCanek/agent-kit/tags --jq '.[].name' | sort -V | tail -n 1`,
+and its commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characters).
 
 ## Checklist (in order)
 
+0. **Already installed?** If `.github/workflows/agent.yml` calls `zCanek/agent-kit`, do not
+   install again. Offer to update it with `docs/actualizar.md` and to run step 8, and stop there.
 1. **Detect.** New or existing: `git log --oneline | wc -l`, test files, CI workflows, package
    manager and runtime files (`package.json`, `pnpm-lock.yaml`, `.nvmrc`, `pyproject.toml`,
    `uv.lock`…), Spec Kit (`.specify/`), deploy files (compose, Dockerfile, deploy workflows).
+   Also detect three things that break the cycle later:
+   - **Deploys outside the kit.** A host that publishes every merge to `main` (Vercel, Netlify,
+     Cloudflare Pages: look at the check runs and statuses of the last commit on `main`, not only
+     at files). The agent merges by itself, so those merges go live without a signed tag. Name
+     what gets published and ask whether that counts as production.
+   - **Spec Kit skills.** Ideas of size M and L need `.claude/skills/speckit-*` **committed**:
+     `git ls-files .claude | grep speckit`. Having them only on this machine is not enough. If
+     they are ignored, `git check-ignore -v <file>` says by which rule.
+   - **CI checks.** Their exact names (`gh pr checks` on a recent PR), and any workflow with a
+     `paths:` filter: its check does not exist on some PRs, so it cannot be a required check.
 2. **Map (read-only).** Write `docs/agent/project-map.md`: stack, how to build, test, lint and
    deploy (exact commands, verified by running the safe ones), where staging and production
    live, fragile areas (no tests, money, auth, data migrations). Do not change anything else
@@ -39,14 +51,19 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
 4. **Context.** If there is no `AGENTS.md`, propose a short one (project, layout, commands,
    hard rules). If the repo uses Spec Kit and has a constitution, propose a MINOR amendment
    with `/speckit-constitution` adding the agent workflow section; if it has none, propose one.
-5. **Safety net.** If there are no tests or no CI, say so: the first proposals must be only
-   that (tests for the critical paths, a CI workflow running the gates). Note it in
-   `docs/agent/backlog.md`.
+   If the `speckit-*` skills are missing from the repo, offer to add them to this PR. Without them,
+   tell the person that only bugs and size S ideas will work.
+5. **Safety net.** If there is no CI, add a workflow that runs the gates to this PR: the agent
+   cannot change `.github/workflows/` later. If there are no tests, the first proposals must be
+   only tests for the critical paths. Note it in `docs/agent/backlog.md`.
 6. **Files** on branch `agent-setup`, from the templates:
-   - `.github/workflows/agent.yml` from `agent.yml`, placeholders filled (table below).
+   - `.github/workflows/agent.yml` from `agent.yml`, placeholders filled (table below). If no
+     workflow deploys staging, delete the whole `workflow_run:` block.
    - `.github/workflows/kit-sha.yml` from `kit-sha.yml` (no placeholders): CI that fails when
-     a `uses:` SHA of the kit differs from `kit_sha`. Add `kit-sha` to `{{REQUIRED_CHECKS}}` and,
-     if the repo has branch protection, tell the person to make it a required check.
+     a `uses:` SHA of the kit differs from `kit_sha`.
+   - `{{REQUIRED_CHECKS}}`: `kit-sha` plus every CI check that runs on all PRs, end-to-end tests
+     included. If tests exist that no CI job runs, add the job in this PR. If the repo has branch protection, tell the person to require the
+     same checks there.
    - `.github/workflows/release.yml` from `release.yml`, only if production deploys to a server
      the person controls; otherwise skip it and say why.
    - `docs/agent/README.md` (`agent-README.md`), `docs/agent/state/README.md`
@@ -55,25 +72,37 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
      none), and merge `renovate-kit.json` into the Renovate config (create one if none).
    - Labels: for each entry of `labels.json`,
      `gh label create "<name>" --color <color> --description "<description>" --force`.
+   Open the PR. Its `kit-sha` check and the repo's CI must pass.
 7. **Human steps.** Print the checklist from the kit's `docs/onboarding.md`, filled for this
-   repo (app name, secret names, variable values). Wait until the person says it is done.
+   repo (app name, secret names, variable values). The last item is to merge the `agent-setup` PR:
+   GitHub reads issue workflows only from the default branch, so nothing works before that. Wait
+   until the person says it is done.
 8. **Verify** and report each item as ok / falta:
    - `gh variable list` shows `APPROVER_LOGIN` and `AGENT_ENABLED`; `gh secret list` shows
      `CLAUDE_CODE_OAUTH_TOKEN`, `AGENT_APP_ID`, `AGENT_APP_PRIVATE_KEY`.
    - `gh label list` has the 8 labels.
+   - First proposal: have the person label a small, real `idea` issue. The agent must comment a
+     proposal that mentions the approver. If it fails, read the run and `docs/problemas-frecuentes.md`.
    - The caller's `uses:` SHA equals `kit_sha`: the `kit-sha` check passed on the `agent-setup` PR.
-   - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (on a test `idea`
-     issue that already has the agent's proposal: ask another account to comment it, check the
+   - Drill: un `/aprobar` de una cuenta que no es el aprobador se ignora (on that
+     issue, before anyone approves it: ask another account to comment it, check the
      run decided `ignore` and the issue did not get `approved`).
-   - Drill: Duet aprueba. Ask Duet to comment `/aprobar` on the test issue, then
+   - Drill: Duet aprueba. Ask Duet to comment `/aprobar` on the same issue, then
      `gh api repos/<repo>/issues/<n>/comments --jq '.[-1] | .user.login, .performed_via_github_app.slug'`.
      The author must be the approver; put the app slug (usually `claude`) in `duet_app` with a
      one-line PR if it differs from what you filled, and have Duet comment `/aprobar` again:
      the issue must get `approved`.
+   - Full cycle: that approval must end in a merged `agent/P-<n>` PR and a closed issue, with nobody
+     touching it. Do not call the install finished before you see it.
    - Drill: un tag sin firma es rechazado por el servidor (only if `release.yml` was
      installed: push `prod-<now>` unsigned, check the deploy job failed at the server).
 9. **Baseline.** Write the initial diagnosis to `docs/agent/backlog.md` (one line per finding,
-   with evidence). The weekly auditor reads it and opens at most 3 proposals a week.
+   with evidence). The weekly auditor reads it and opens at most 3 proposals a week. It also reads
+   the public radar (`zCanek/radar`); there is nothing to set up per repo. Say it is off until the
+   person sets `AUDIT_ENABLED` to `true`.
+10. **Hand over.** Give the person the links to `docs/guia-de-uso.md` and
+   `docs/problemas-frecuentes.md`. If they use Duet, give them `docs/duet-rules.md` with this repo
+   added to the list of the morning task.
 
 ## Placeholders
 
@@ -100,4 +129,5 @@ commit, `gh api repos/zCanek/agent-kit/commits/<tag> --jq .sha` (40 hex characte
 | `{{DATE}}` | Today, `YYYY-MM-DD`. |
 
 Multi-line values go under the `|` with the same indentation on every line. After filling,
-check there is no `{{` left: `grep -n '{{' .github/workflows/agent.yml`.
+check no placeholder is left: `grep -nE '\{\{[A-Z_]+\}\}' .github/workflows/agent.yml`
+(`${{ … }}` expressions stay).
